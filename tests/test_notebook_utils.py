@@ -5302,8 +5302,8 @@ class TestVerbDrillMeta:
 
 class TestVerbDrillMetaDefectiveFallback:
     """A verb with no perfective/aorist stem at all (είμαι-class: no distinct
-    "future"/"subjunctive_simple"/"conditional_simple") must fall back to its
-    continuous-tense (present-based) forms across every person, not
+    "aorist"/"future"/"subjunctive_simple"/"conditional_simple") must fall back
+    to its continuous-tense (present-based) forms across every person, not
     verb_drill_meta's blind "no data anywhere -> show every slot unfiltered"
     fallback -- that fallback produces an unanswerable test, since the
     backend still has nothing to compare a submitted answer against. See
@@ -5345,6 +5345,32 @@ class TestVerbDrillMetaDefectiveFallback:
             }}}}
         gu = GreekUtils(_StubBackend(paradigm_fn), _StubMo(), config=MODERN_GREEK)
         assert gu._verb_forms("τρέχω", "future", "pri", "sg") == {"τρέξω"}
+
+    def test_aorist_falls_back_to_the_past_continuous(self):
+        def paradigm_fn(word, pos):
+            if pos != "verb":
+                return {}
+            # deliberately no "aorist" key -- the past of έχω is its past continuous
+            return {"paratatikos": {"active": {"ind": {
+                "sg": {"pri": {"είχα"}, "sec": {"είχες"}, "ter": {"είχε"}},
+                "pl": {"pri": {"είχαμε"}, "sec": {"είχατε"}, "ter": {"είχαν"}},
+            }}}}
+        gu = GreekUtils(_StubBackend(paradigm_fn), _StubMo(), config=MODERN_GREEK)
+        meta = gu.verb_drill_meta("έχω", "aorist")
+        assert meta.active_slots == MODERN_GREEK.verb_slots
+        assert gu._verb_forms("έχω", "aorist", "ter", "pl") == {"είχαν"}
+        assert gu.check_verb_slot("έχω", "aorist", 0, "είχα", active_slots=meta.active_slots)
+        assert not gu.check_verb_slot("έχω", "aorist", 0, "έχω", active_slots=meta.active_slots)
+
+    def test_a_verb_with_an_aorist_keeps_it(self):
+        def paradigm_fn(word, pos):
+            if pos != "verb":
+                return {}
+            return {"aorist": {"active": {"ind": {"sg": {"pri": {"έγραψα"}}}}},
+                    "paratatikos": {"active": {"ind": {"sg": {"pri": {"έγραφα"}}}}}}
+        gu = GreekUtils(_StubBackend(paradigm_fn), _StubMo(), config=MODERN_GREEK)
+        assert gu._verb_forms("γράφω", "aorist", "pri", "sg") == {"έγραψα"}
+        assert not gu.check_verb_slot("γράφω", "aorist", 0, "έγραφα", active_slots=[("sg", "pri")])
 
 
 # ────────────────────────────────────────── create_verb_test_ui ──

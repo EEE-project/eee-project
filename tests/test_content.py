@@ -281,7 +281,8 @@ class TestModernRung:
         html = build_grc_lexicon_tabs(ag, um, lexicons={"homer": ag}, el_backend=el, lang="el")(dict(self._W))
         for key in ("unimorph", "modern") if modern else ("unimorph",):  # the word of this test is not in the homer lexicon
             assert _ui_label(f"grc_period_{key}", "el") in html and _ui_label(f"grc_lex_descr_{key}", "el") in html
-        assert "Koine / NT" not in html and "Modern Greek" not in html
+        assert "Κοινή (κυρίως Κ.Δ.)" in html  # the name of the UniMorph tab
+        assert "Koine (mostly NT)" not in html and "Modern Greek" not in html
 
     @pytest.mark.parametrize("path", ["the unimorph fallback", "with the Modern tab", "a tagged lexicon", "the required lexicon"])
     def test_the_tabs_use_the_language_of_the_call(self, path):

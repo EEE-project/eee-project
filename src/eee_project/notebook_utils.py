@@ -973,6 +973,52 @@ def language_picker(mo, lang_sel, bridge=None):
     )
 
 
+class KeptChoices(dict):
+    """What the reader chose on a lesson page, kept while a change of the interface language builds the widgets again.
+
+    Make one in a cell that reads no language: a write to it starts no rerun. It is a plain ``dict`` with methods for the widgets of a lesson.
+    """
+
+    def keep(self, name):
+        """An ``on_change`` function that keeps the new value under *name*."""
+        return lambda value: self.update({name: value})
+
+    def label(self, options, name, default):
+        """The label of the kept value of *name* among *options* (label -> value), else *default*."""
+        return next((label for label, value in options.items() if value == self.get(name)), default)
+
+    def ticked_rows(self, df, name):
+        """The rows of the vocabulary table *df* (column ``Word``) whose word was ticked in the table *name*; None when none was."""
+        words = self.get(name)
+        if df is None or not words:
+            return None
+        return self._rows(df, words)
+
+    def take_out(self, words, word):
+        """Note that pass or Skip takes *word* out of the verb round of *words*: :meth:`rows_for_new_tense` brings it back."""
+        now = {w["Word"] for w in words}
+        out = self["verb_out"] if self.get("verb_left") == now else set()
+        self["verb_out"], self["verb_left"] = out | {word}, now - {word}
+
+    def rows_for_new_tense(self, df, tense, words):
+        """The rows of *df* to tick when *tense* differs from the tense of the call before, else None (also on the first call and without *df*).
+
+        They are the rows of *words*, the ticked words. When these are just the words left after the last :meth:`take_out`
+        (nothing was ticked by hand since then), the words that were taken out come back too.
+        """
+        if self.setdefault("tense_used", tense) == tense:
+            return None
+        self["tense_used"] = tense
+        chosen = {w["Word"] for w in words}
+        if chosen == self.get("verb_left"):
+            chosen |= self["verb_out"]
+        return None if df is None else self._rows(df, chosen)
+
+    @staticmethod
+    def _rows(df, words):
+        return [i for i, word in enumerate(df["Word"]) if str(word).strip() in words]
+
+
 _DIA_CSS = _bar_css(".eee-dia-bar") + """\
 .eee-dia-inp{width:100%;box-sizing:border-box;padding:6px 8px;font-size:16px;
   border:1px solid #ccc;border-radius:4px;margin-top:2px;
@@ -2161,9 +2207,10 @@ _MG_PATH_MAP = {
 # Verbs with no perfective/aorist stem at all (είμαι, ξέρω, ανήκω, ...) have
 # no distinct "simple" tense -- θα/να/αν + the continuous (present-based)
 # forms is the standard, textbook-correct substitute, not a special case
-# specific to any one verb. Only the three periphrastic "simple" tenses map
-# here; plain aorist has no continuous counterpart to substitute.
+# specific to any one verb. Their past is the past continuous (είχα, ήξερα),
+# so it stands in for the missing aorist too.
 _MG_DEFECTIVE_FALLBACK = {
+    'aorist':            'past_continuous',
     'future':            'future_continuous',
     'subjunctive_simple': 'subjunctive_continuous',
     'conditional_simple': 'conditional_continuous',

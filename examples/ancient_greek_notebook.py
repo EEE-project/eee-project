@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.1",
-#     "eee-project>=1.29.0",
+#     "eee-project>=1.30.0",
 #     "unimorph-backend-eee>=1.0.3",
 #     "ancient-greek-backend-eee>=2.0.0",
 # ]
@@ -266,7 +266,7 @@ def _(AncientGreekBackend, UniMorphBackend, eee, mo):
         lexicons={name: AncientGreekBackend(lexicons=[name]) for name in ("homer", "lsj", "lxx", "morphgnt")},
     )
     gu = eee.GreekUtils(mo_module=mo)
-    kept_tab_word = {"word": None}  # a plain dict: a new language keeps the picked word
+    kept_tab_word = eee.KeptChoices(word=None)  # a new language keeps the picked word
     return TAB_WORDS, gu, kept_tab_word, lexicon_tabs
 
 
@@ -282,7 +282,7 @@ def _(TAB_WORDS, gu, kept_tab_word, mo, tabs_lang):
         options=list(TAB_WORDS),
         value=kept_tab_word["word"],
         label=gu.ui_label("word_label", tabs_lang.value),
-        on_change=lambda word: kept_tab_word.update(word=word),
+        on_change=kept_tab_word.keep("word"),
     )
     return (word_choice,)
 

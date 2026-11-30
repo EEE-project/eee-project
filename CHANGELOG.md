@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.30.0 - 2026-12-01
+- Added: `KeptChoices` holds what the reader chose on a lesson page, such as the tense, a quiz mode or the ticked words, so that a change of the interface language, which builds the widgets again, keeps it. It is a `dict` with the methods `keep`, `label`, `ticked_rows`, `take_out` and `rows_for_new_tense`, in place of a helper cell that each notebook copied. Opt-in. See «Choices kept over a change of language» in `docs/api-patterns.md`; the Paradigm Drill, Ancient Greek and Interactive Text demos (`examples/`) use it and require this version.
+- Changed: the tab «Koine / NT» of the lexicon tabs (`build_grc_lexicon_tabs`) is named «Koine (mostly NT)», in Russian «Койне (в основном НЗ)» and in Greek «Κοινή (κυρίως Κ.Δ.)».
+- Fixed: in the Modern Greek verb drill the aorist of a verb that has no aorist in the backend (`είμαι`, `έχω`, `ξέρω` and others) could not be passed. The drill now asks for the past continuous (`ήμουν`, `είχα`, `ήξερα`), as it already asks for the continuous forms when a verb has no simple future.
+- Checked: 15 new tests.
+
 ## 1.29.0 - 2026-11-27
 - Added: `paradigm_drill_widgets(keep=, word=)`, `interactive_text(keep=)` and `render_gloss_selector(keep=)` keep what the reader did when a widget is built again, e.g. after a change of the interface language: the text typed in the form, the clicked word of a poem (a sheet that the reader closed stays closed) and the picked period. Pass a plain dict of the notebook, made in a cell that reads no language; each widget needs a dict of its own, also two widgets made by one function. Opt-in, default unchanged. See `docs/api-patterns.md`.
 - Added: the Ancient Greek demo (`examples/ancient_greek_notebook.py`) shows `build_grc_lexicon_tabs` with a language menu: a word form in a tab for each of 4 periods, a form that only the Homer lexicon has, and a noun that none of the 4 lexicons has (UniMorph). The demo needs `eee-project>=1.29.0`.

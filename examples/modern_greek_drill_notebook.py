@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.1",
-#     "eee-project>=1.29.0",
+#     "eee-project>=1.30.0",
 #     "modern-greek-backend-eee>=1.0.0",
 #     "pandas==3.0.5",
 # ]
@@ -95,10 +95,10 @@ def _(kept, language_selector, mo, t_ui):
     }
     pos_selector = mo.ui.radio(
         options=_options,
-        value=next(k for k, v in _options.items() if v == kept["pos"]),
+        value=kept.label(_options, "pos", next(iter(_options))),
         label=t_ui("pos_label", _lang),
         inline=True,
-        on_change=lambda value: kept.update(pos=value),
+        on_change=kept.keep("pos"),
     )
     pos_selector
     return (pos_selector,)
@@ -150,11 +150,11 @@ def _(file_upload, gu, pd, pos_selector):
 
 
 @app.cell(hide_code=True)
-def _(mo):
+def _(eee, mo):
     confirmed_vocab, set_confirmed_vocab = mo.state([])
     confirmed_tense, set_confirmed_tense = mo.state("present")
-    # The user's choices, for widgets built again on a language change. A plain dict: a write starts no rerun.
-    kept = {"pos": "noun", "article": True, "indefinite": False, "full": False, "tense": "present", "ticked": {}, "typed": {}}
+    # The user's choices, for widgets built again on a language change. A write to `kept` starts no rerun.
+    kept = eee.KeptChoices(pos="noun", article=True, indefinite=False, full=False, tense="present", ticked={}, typed={})
     return confirmed_tense, confirmed_vocab, kept, set_confirmed_tense, set_confirmed_vocab
 
 
@@ -170,22 +170,22 @@ def _(gu, kept, language_selector, mo, t_ui):
     _lang = language_selector.value
     article_toggle = mo.ui.switch(
         label=t_ui("require_article_label", _lang), value=kept["article"],
-        on_change=lambda value: kept.update(article=value),
+        on_change=kept.keep("article"),
     )
     indefinite_toggle = mo.ui.switch(
         label=t_ui("indefinite_label", _lang), value=kept["indefinite"],
-        on_change=lambda value: kept.update(indefinite=value),
+        on_change=kept.keep("indefinite"),
     )
     full_mode_toggle = mo.ui.switch(
         label=t_ui("full_paradigm_label", _lang), value=kept["full"],
-        on_change=lambda value: kept.update(full=value),
+        on_change=kept.keep("full"),
     )
     _tense_options = gu.tense_dropdown_options(_lang)
     tense_selector = mo.ui.dropdown(
         options=_tense_options,
-        value=next(k for k, v in _tense_options.items() if v == kept["tense"]),
+        value=kept.label(_tense_options, "tense", next(iter(_tense_options))),
         label=t_ui("tense_label", _lang),
-        on_change=lambda value: kept.update(tense=value),
+        on_change=kept.keep("tense"),
     )
     return article_toggle, full_mode_toggle, indefinite_toggle, tense_selector
 

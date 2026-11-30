@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.1",
-#     "eee-project>=1.29.0",
+#     "eee-project>=1.30.0",
 # ]
 # ///
 """interactive_text and mixed_language_notes demo — a poem with clickable words and highlight sets,
@@ -147,8 +147,8 @@ def _(eee, mo):
 
 
 @app.cell
-def _():
-    kept = {"stanza": None, "direction": "grc_to_tr", "text": {}, "gloss": {}}  # the user's choices that every language has; a plain dict: a write starts no rerun
+def _(eee):
+    kept = eee.KeptChoices(stanza=None, direction="grc_to_tr", text={}, gloss={})  # the user's choices that every language has; a write starts no rerun
     return (kept,)
 
 
@@ -161,7 +161,7 @@ def _(LESSON_STANZAS_BY_LANG, gu, kept, lang_choice, mo, translator_dropdown):
         options=_refs,
         value=kept["stanza"] if kept["stanza"] in _refs else _refs[0],
         label=gu.ui_label("stanza_label", lang_choice.value),
-        on_change=lambda ref: kept.update(stanza=ref),
+        on_change=kept.keep("stanza"),
     )
     trans_choice = translator_dropdown(_stanzas, lang_choice.value, 1, True)  # the 2nd: with margin notes (en), Zhukovsky (ru), Polylas (el); a blank entry: no translation
     return stanza_choice, trans_choice
@@ -254,10 +254,10 @@ def _(LESSON_STANZAS_BY_LANG, gu, kept, lang_choice, mo):
     }
     ex_direction = mo.ui.radio(
         options=_directions,
-        value=next(k for k, v in _directions.items() if v == kept["direction"]),
+        value=kept.label(_directions, "direction", next(iter(_directions))),
         label=gu.ui_label("stanza_match_direction_label", lang_choice.value),
         inline=True,
-        on_change=lambda value: kept.update(direction=value),
+        on_change=kept.keep("direction"),
     )
     mo.hstack([ex_translators, ex_direction], justify="start", wrap=True, gap=1.5)
     return ex_direction, ex_translators

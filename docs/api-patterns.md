@@ -487,6 +487,77 @@ same language, through a custom message that sets `bridge.stored` with no new
 run. Before 1.27.3 every load ran those cells twice, and a choice made in the
 first seconds (a translator of a translation exercise, say) was reset.
 
+### Choices kept over a change of language (`KeptChoices`)
+
+A change of the interface language builds every widget whose label depends on it
+again. `KeptChoices` (1.30.0+) holds what the reader chose, so that the new
+widgets can start from it. It is a `dict` with methods for the widgets of a
+lesson. Make it in a cell that reads no language; a write to it starts no rerun:
+
+```python
+from eee_project import KeptChoices
+
+# cell 1 — reads no language
+kept = KeptChoices()
+
+# cell 2 — reads the language
+tense_selector = mo.ui.dropdown(
+    options=tense_options,
+    value=kept.label(tense_options, "tense", default_label),
+    on_change=kept.keep("tense"),
+)
+```
+
+- `kept.keep(name)` is an `on_change` function that keeps the new value under
+  *name*.
+- `kept.label(options, name, default)` is the label of the kept value among
+  *options* (label -> value), else *default*.
+- `kept.ticked_rows(df, name)` is for `gu.vocab_table(df, initial_selection=...)`:
+  the rows of the words kept under *name*, or `None` when there are none. Keep
+  the ticked words, `kept[name] = [w["Word"] for w in gu.get_words(table)]`, not
+  their row numbers.
+- `kept.take_out(words, word)` and `kept.rows_for_new_tense(df, tense, words)`
+  serve a verb round in which pass or "Skip" takes a word out and a new tense
+  brings it back. The second returns the rows to tick, or `None` when the tense
+  did not change.
+
+A vocabulary table that keeps its ticked words, as in the Ελληνικά Β lessons:
+
+```python
+# the table cell: the words kept under "noun" are ticked again
+table = gu.vocab_table(df, initial_selection=kept.ticked_rows(df, "noun"))
+
+# a cell that reads the table: keep the ticked words
+kept["noun"] = [w["Word"] for w in gu.get_words(table)]
+```
+
+A verb round with pass and "Skip", as in the Kapodistrias and Zorba lessons:
+
+```python
+# a cell of its own: the rows to tick; None ticks every row
+rows_to_tick, set_rows_to_tick = mo.state(None)
+
+# the table cell: reads no language
+table = gu.vocab_table(df, select_state=rows_to_tick)
+
+# a new tense starts a new round, with the words that were taken out
+rows = kept.rows_for_new_tense(df, tense_selector.value, gu.get_words(table))
+if rows is not None:
+    set_rows_to_tick(rows)
+
+# the round cell: the ticked words
+round_words, set_round_words = mo.state(gu.get_words(table))
+
+# the "Skip" cell (a pass does the same): take `word` out of the round
+kept.take_out(round_words(), word)
+left = [w for w in round_words() if w["Word"] != word]
+set_round_words(left)
+set_rows_to_tick([i for i, w in enumerate(df["Word"]) if w in {x["Word"] for x in left}])
+```
+
+A widget with its own `keep=` argument (1.29.0+) takes a dictionary of its own,
+for example `keep=kept.setdefault("text", {})`.
+
 ### Lesson languages (`split_lesson`, `join_lesson`)
 
 A lesson notebook that serves all three UI languages holds the text of every language: dicts keyed by language code (`{"ru": ..., "el": ..., "en": ...}`),
@@ -1301,8 +1372,12 @@ screen unchanged.
 `verb_meta` (from `gu.verb_drill_meta(cv["form"], tense)`) supplies
 `active_slots` — the slots `verb_paradigm_drill_form` and
 `verb_slot_labels` restrict the drill to, skipping any the backend has no
-form for. A verb's testable slots vary by verb *and* tense (e.g. a
-defective passive aorist), unlike nouns' purely per-word `active_cases`.
+form for. In `MODERN_GREEK` a slot with no form in the aorist, simple
+future, simple subjunctive or simple conditional first takes the form of the
+continuous tense (`defective_fallback`): the aorist drill of `είμαι` asks for
+`ήμουν`. A verb's testable slots vary by verb *and* tense (e.g. an Ancient
+Greek verb with no passive aorist), unlike nouns' purely per-word
+`active_cases`.
 `create_verb_test_ui` computes this internally the same way
 `create_noun_test_ui` computes `noun_meta` (see "Noun paradigm" below) —
 pass it `tense` and read `.active_slots` off the form it returns.
