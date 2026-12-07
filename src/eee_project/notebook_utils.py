@@ -1431,7 +1431,7 @@ function render({model,el}){
 
   // A wrong answer's lines go under their own field: the message block below the rows is off a phone's screen. No lines hides it.
   const notes=[];
-  function showNote(i,lines){
+  function showNote(i,lines,scroll){
     let n=notes[i];
     if(!lines||!lines.length){if(n)n.hidden=true;return;}
     if(!n){
@@ -1443,7 +1443,7 @@ function render({model,el}){
     }
     n.replaceChildren(...lines.map(t=>{const d=document.createElement('div');d.textContent=t;return d;}));
     n.hidden=false;
-    n.scrollIntoView({block:'nearest'});
+    if(scroll)n.scrollIntoView({block:'nearest'});
   }
 
   // shared by keydown-Enter and mobile "Go" (form submit) below — idx is
@@ -1576,15 +1576,21 @@ function render({model,el}){
   });
 
   model.on('change:focus_request',()=>{
-    const{request_id,advance_to,note}=model.get('focus_request')||{};
+    const{request_id,advance_to,note,notes,values,check}=model.get('focus_request')||{};
     const originIdx=pendingOrigin.get(request_id);
+    // notes: one list of lines per field, for the checked values; a field edited since then is left alone
+    if(notes){
+      const first=notes[originIdx]?.length?originIdx:notes.findIndex(n=>n.length);
+      const scroll=originIdx!==undefined||check;
+      inputs.forEach((inp,i)=>{if(inp.value===values[i])showNote(i,notes[i],scroll&&i===first);});
+    }
     // No locked field matches this reply (nothing was focused when Enter
     // fired, so fireSubmit never locked or recorded an origin for it) --
     // nothing to unlock or apply.
     if(originIdx===undefined)return;
     pendingOrigin.delete(request_id);
     releaseLock(originIdx);
-    showNote(originIdx,note);
+    if(!notes)showNote(originIdx,note,true);
     // A newer Enter has been sent since this reply was computed -- it's
     // for a request that's no longer the latest, so don't act on it.
     if(request_id!==(model.get('submit_request').request_id||0))return;
@@ -1666,8 +1672,9 @@ def make_paradigm_form(mo, labels, values=None, polytonic=True):
     draws them right under the field the Enter came from, scrolls them into
     view when they are off the screen, and removes them when that field is
     edited or when a reply without a ``note`` comes for it. Use it to say why a
-    wrong answer is wrong; the ``*_paradigm_drill_form`` helpers do, because a
-    phone shows only a few rows and their message block sits under all of them.
+    wrong answer is wrong: a phone shows only a few rows. The
+    ``*_paradigm_drill_form`` helpers send ``"notes"`` (one list of lines per
+    field) with ``"values"`` (the checked answers) instead.
     """
     if not _ANYWIDGET_OK:
         raise ImportError("anywidget is required for make_paradigm_form")
@@ -3199,7 +3206,7 @@ class GreekUtils:
         if tense not in self._cfg.tense_feats:
             return False, self.ui_label('unknown_tense_error', lang).format(tense=tense)
         active_slots = getattr(form_array, 'active_slots', None) or self._cfg.verb_slots
-        labels = self.verb_slot_labels(active_slots)
+        labels = [label.rstrip(":") for label in self.verb_slot_labels(active_slots)]
         ok, errs = True, []
         for i, ((n, per), lbl) in enumerate(zip(active_slots, labels)):
             uv = form_array.value[i].strip()
@@ -3213,7 +3220,7 @@ class GreekUtils:
                     _msg = self.ui_label('verb_check_write_with', lang).format(prefix=pref)
                     errs.append(f'❌ [{lbl}]: {_msg}')
                 else:
-                    exp = '/'.join(correct) if any(correct) else self.ui_label('unknown_label', lang)
+                    exp = '/'.join(sorted(correct)) if any(correct) else self.ui_label('unknown_label', lang)
                     if pref:
                         exp = f"{pref} {exp}"
                     _msg = self.ui_label('check_entered_must_be', lang).format(value=uv, expected=exp)
@@ -4354,12 +4361,13 @@ class GreekUtils:
     @staticmethod
     def _field_note(make_cap, full_check, live, i) -> list:
         """The wrong-answer lines of field *i* alone, as plain text: the full check of a copy
-        of the form with every other field blank (a blank field adds no line)."""
+        of the form with every other field blank (a blank field adds no line). Only the lines that
+        name a slot («❌ [») belong to a field; the others stay below the form."""
         snap = make_cap([v if j == i else "" for j, v in enumerate(live)])
         if snap is None:
             return []
         _, fb = full_check(snap)
-        return [line.replace("**", "") for line in fb.split("<br>") if line]
+        return [line.replace("**", "") for line in fb.split("<br>") if line.startswith("❌ [")]
 
     def _paradigm_drill_form(
         self,
@@ -4518,6 +4526,13 @@ class GreekUtils:
             snap = make_cap(_live)
             if snap is not None:
                 set_cap(snap)
+            # each wrong field's lines go under that field, on «Check» and on Enter alike
+            notes = [self._field_note(make_cap, full_check, _live, j) if self._has_input([v]) else []
+                     for j, v in enumerate(_live)]
+            said = {"values": _live, "notes": notes} if any(notes) else {}
+            if _click:
+                # replaces older lines even when there are none now; the counter makes a repeated check a new value
+                _w.focus_request = {"check": (_w.focus_request or {}).get("check", 0) + 1, "values": _live, "notes": notes}
             if _enter and not _click:
                 i = _sub_req.get("field_index", -1)
                 advance_to = None
@@ -4532,13 +4547,7 @@ class GreekUtils:
                 # the JS side locks the origin field the instant Enter
                 # fires and only releases it once this exact request_id
                 # comes back, so a dropped reply would leave it stuck.
-                reply = {"request_id": _req_id, "advance_to": advance_to}
-                # The message block below sits under all the rows: on a phone it is off the screen.
-                if wrong_answer:
-                    note = self._field_note(make_cap, full_check, _live, i)
-                    if note:
-                        reply["note"] = note
-                _w.focus_request = reply
+                _w.focus_request = {"request_id": _req_id, "advance_to": advance_to, **said}
 
         cap = get_cap()
         ok = False
@@ -4595,6 +4604,9 @@ class GreekUtils:
         else:
             _row = [check_btn, prev_btn, nxt_btn]
         items.append(mo.hstack(_row, justify="end"))
+        # lines that the form shows under its fields are not written again; a rebuilt form has none and gets them here
+        if any((_w.focus_request or {}).get("notes", [])):
+            fb = ""
         items.append(mo.md(fb) if fb else mo.md(""))
         return mo.vstack(items)
 

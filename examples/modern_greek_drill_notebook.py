@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.1",
-#     "eee-project>=1.30.0",
+#     "eee-project>=1.30.1",
 #     "modern-greek-backend-eee>=1.0.0",
 #     "pandas==3.0.5",
 # ]
@@ -97,7 +97,7 @@ def _(kept, language_selector, mo, t_ui):
         options=_options,
         value=kept.label(_options, "pos", next(iter(_options))),
         label=t_ui("pos_label", _lang),
-        inline=True,
+        inline=False,
         on_change=kept.keep("pos"),
     )
     pos_selector

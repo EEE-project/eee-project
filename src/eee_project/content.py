@@ -1741,6 +1741,9 @@ def grc_lexicon_sources(w: dict, *, lexicons: "dict[str, Any]") -> list:
 
 _NOTES_CSS = (
     ".mxc{position:relative;line-height:1.5}"
+    # the translation takes the rest of the row, under the Greek lines when it would get less than 14rem; no container-type: it collapses the block in an mo.hstack
+    ".mxc .mxt{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem}"
+    ".mxc .mxt>div:nth-child(2){flex:1 1 14rem;min-width:0}"
     ".mxc input.mxr{position:absolute;opacity:0;pointer-events:none}"
     ".mxc .cm{border-bottom:1px dotted #a89968}"
     ".mxc .mxn label{display:block;cursor:pointer;padding:.45em .8em;margin:.4em 0;border:1px solid #ddd6bf;border-left:4px solid #ddd6bf;border-radius:4px;background:#fff;color:#1f2328}"
@@ -1854,7 +1857,9 @@ def mixed_language_notes(mo, *, stanzas: "list[dict]", translator: str, notes: "
     selection. Plain HTML/CSS (hidden radio inputs + sibling selectors), so the
     highlight is instant, needs no widget, and the choice survives a redraw with
     another translation or language -- marimo redraws changed text, not the
-    inputs. Both columns share one line height, so the lines stay level.
+    inputs. Both columns share one line height, so the lines stay level. The
+    translation stands under the Greek lines when the block is too narrow to
+    give it 14rem (a phone).
 
     Args:
         mo:         The marimo module.
@@ -1923,7 +1928,7 @@ def mixed_language_notes(mo, *, stanzas: "list[dict]", translator: str, notes: "
     return mo.Html(
         f"<style>{css}</style>"
         f'<div class="mxc">{radios}'
-        '<div class="mxt" style="display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:1.5rem">'
+        '<div class="mxt">'
         f'<div style="padding-right:0.8em">{left_html}</div>'
         f'<div style="border-left:3px solid #ccc;padding-left:0.8em">{right_html}</div></div>'
         f"{head}"

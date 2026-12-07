@@ -2858,6 +2858,16 @@ class TestMixedLanguageNotes:
     def test_a_translator_without_the_stanza_shows_a_dash(self):
         assert "<div>—</div>" in _notes_html("nobody")
 
+    def test_the_translation_wraps_under_the_greek_lines_when_it_would_get_less_than_14rem(self):
+        # an inline grid style would beat the flex rules (a column a few letters wide on a phone); container-type would collapse the block in an mo.hstack
+        html = _notes_html()
+        assert '<div class="mxt">' in html
+        assert ".mxc{position:relative;line-height:1.5}" in html
+        assert ".mxc .mxt{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem}" in html
+        assert ".mxc .mxt>div:nth-child(2){flex:1 1 14rem;min-width:0}" in html
+        assert "container-type" not in html
+        assert "grid-template-columns" not in html
+
     def test_one_radio_per_comment_and_a_checked_none(self):
         html = _notes_html()
         assert '<input type="radio" name="mx" id="mxr-none" class="mxr" checked>' in html

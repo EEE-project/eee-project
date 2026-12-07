@@ -124,7 +124,7 @@ def _(backend_selector, gender_selector, mo, pos_selector):
     _controls = [backend_selector, pos_selector]
     if pos_selector.value == "adjective":
         _controls.append(gender_selector)
-    mo.hstack(_controls, gap="1rem", justify="start")
+    mo.hstack(_controls, gap="1rem", justify="start", wrap=True)
     return
 
 
@@ -292,7 +292,7 @@ def _(TAB_WORDS, lexicon_tabs, mo, tabs_lang, word_choice):
     _word = TAB_WORDS.get(word_choice.value)  # nothing picked yet: no lexicon is read
     _tabs = lexicon_tabs(_word, lang=tabs_lang.value) if _word else None
     mo.vstack([
-        mo.hstack([word_choice, tabs_lang], justify="start", gap=1.5),
+        mo.hstack([word_choice, tabs_lang], justify="start", wrap=True, gap=1.5),
         mo.Html(_tabs or ""),
     ])
     return

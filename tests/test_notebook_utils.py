@@ -3083,7 +3083,7 @@ class TestMakeParadigmForm:
         # pair made that "sometimes it's just an ack" dual purpose invisible
         # in the shape itself -- a null advance_to says it directly.
         import eee_project.notebook_utils as _nu
-        assert "const{request_id,advance_to,note}=model.get('focus_request')||{};" in _nu._PARA_ESM
+        assert "const{request_id,advance_to,note,notes,values,check}=model.get('focus_request')||{};" in _nu._PARA_ESM
         assert "advance_to!=null&&advance_to<inputs.length" in _nu._PARA_ESM
 
     def test_esm_draws_the_replys_note_under_the_origin_field(self):
@@ -3092,8 +3092,9 @@ class TestMakeParadigmForm:
         # note (plain-text lines for that field alone) is drawn right under the field the Enter
         # came from, as text and never as markup; a reply without a note clears it.
         import eee_project.notebook_utils as _nu
-        assert "showNote(originIdx,note);" in _nu._PARA_ESM
+        assert "if(!notes)showNote(originIdx,note,true);" in _nu._PARA_ESM
         assert "d.textContent=t" in _nu._PARA_ESM
+        assert "if(inp.value===values[i])showNote(i,notes[i],scroll&&i===first);" in _nu._PARA_ESM  # a field edited since the check gets no line
         assert ".eee-para-note{" in _nu._PARA_CSS
 
     def test_esm_clears_a_fields_note_when_it_is_edited(self):
@@ -4150,7 +4151,7 @@ class TestVerbParadigmDrillForm(_ParadigmDrillFormBase):
             gu, "check_verb_slot", "check_verb_test",
             lambda form: self._call(gu, self._state(), self._VOCAB[0], form, self._meta()),
             ["asd", "λύεις"])
-        assert reply == {"request_id": 1, "advance_to": None, "note": ["❌ ['asd', '']"]}
+        assert reply["request_id"] == 1 and reply["notes"] == [["❌ ['asd', '']"], ["❌ ['', 'λύεις']"]]
 
     def test_next_button_persists_and_advances_regardless_of_correctness(self, gu):
         cv = self._VOCAB[0]
@@ -4320,9 +4321,9 @@ class TestVerbParadigmDrillForm(_ParadigmDrillFormBase):
                       get_retry_cnt=get_retry_cnt, set_retry_cnt=set_retry_cnt)
         assert errors_box[0] == {}
 
-    def test_enter_with_no_focused_field_counts_no_error_and_sends_no_note(self, gu):
+    def test_enter_with_no_focused_field_counts_no_error(self, gu):
         # submit_request.field_index is -1 when no field was focused: no field was answered,
-        # so the text in the last field must be neither counted as a mistake nor explained.
+        # so the text in the last field must not be counted as a mistake.
         cv = self._VOCAB[0]
         get_errors, set_errors, errors_box = _pair({})
         get_retry_cnt, set_retry_cnt, _ = _pair(0)  # error tracking is on only when all four callbacks are given
@@ -4333,7 +4334,7 @@ class TestVerbParadigmDrillForm(_ParadigmDrillFormBase):
                       get_errors=get_errors, set_errors=set_errors,
                       get_retry_cnt=get_retry_cnt, set_retry_cnt=set_retry_cnt)
         assert errors_box[0] == {}
-        assert form.widget.focus_request == {"request_id": 1, "advance_to": None}
+        assert form.widget.focus_request["advance_to"] is None
 
     def test_without_error_tracking_wrong_check_is_unaffected(self, gu):
         # REGRESSION: get_errors/set_errors/get_retry_cnt/set_retry_cnt/
@@ -4727,19 +4728,43 @@ class TestNounParadigmDrillForm(_ParadigmDrillFormBase):
         with patch.object(gu, "check_noun_slot", return_value=False), \
              patch.object(gu, "check_noun_test", side_effect=full):
             self._call(gu, self._state(), self._VOCAB[0], form, self._meta())
-        assert form.widget.focus_request == {
-            "request_id": 1, "advance_to": None,
-            "note": ["❌ [Nom. Sg.]: article missing, must be ὁ", '❌ [Nom. Sg.]: noun "λάθος", must be ἀγρός'],
-        }
-        assert ["λάθος", ""] in seen
+        reply = form.widget.focus_request
+        assert reply["request_id"] == 1 and reply["advance_to"] is None
+        assert reply["values"] == ["λάθος", "ἀγροῦ"]
+        assert reply["notes"][0] == ["❌ [Nom. Sg.]: article missing, must be ὁ", '❌ [Nom. Sg.]: noun "λάθος", must be ἀγρός']
+        assert ["λάθος", ""] in seen and ["", "ἀγροῦ"] in seen
 
-    def test_enter_on_an_empty_field_sends_no_note(self, gu):
-        # A blank answer has nothing to explain, whatever the rest of the form says.
+    @staticmethod
+    def _gen_wrong(noun, cap, **kwargs):
+        return False, "❌ [Gen. Sg.]: x" if cap.value[1] else ""
+
+    def test_enter_on_an_empty_field_sends_no_note_for_it(self, gu):
+        # A blank answer has nothing to explain; the other filled field keeps its own message.
         form = _pdform(["", "ἀγροῦ"], submit_count=1, enter_field_index=0)
         with patch.object(gu, "check_noun_slot", return_value=False), \
-             patch.object(gu, "check_noun_test", return_value=(False, "❌ [Gen. Sg.]: x")):
+             patch.object(gu, "check_noun_test", side_effect=self._gen_wrong):
             self._call(gu, self._state(), self._VOCAB[0], form, self._meta())
-        assert form.widget.focus_request == {"request_id": 1, "advance_to": None}
+        assert form.widget.focus_request["notes"] == [[], ["❌ [Gen. Sg.]: x"]]
+
+    def test_check_click_sends_the_notes_and_writes_no_copy_below_the_form(self, gu):
+        state, form = self._state(), _pdform(["", "λάθος"])
+        with patch.object(gu, "check_noun_test", side_effect=self._gen_wrong):
+            out = self._call(gu, state, self._VOCAB[0], form, self._meta(), check_v=1)
+            assert form.widget.focus_request == {"check": 1, "values": ["", "λάθος"], "notes": [[], ["❌ [Gen. Sg.]: x"]]}
+            assert out[-1] == ""
+            self._call(gu, state, self._VOCAB[0], form, self._meta(), check_v=2)
+        assert form.widget.focus_request["check"] == 2  # a changed value: the form draws the same lines again
+
+    def test_a_message_that_belongs_to_no_field_stays_below_the_form(self, gu):
+        # also after a check that left lines under the fields: the new check removes them
+        state, form = self._state(), _pdform(["", "λάθος"])
+        full = lambda noun, cap, **kwargs: (False, "❌ [Gen. Sg.]: x" if cap.value[1] else "❌ empty form")
+        with patch.object(gu, "check_noun_test", side_effect=full):
+            self._call(gu, state, self._VOCAB[0], form, self._meta(), check_v=1)
+            form.widget.values = ["", ""]
+            out = self._call(gu, state, self._VOCAB[0], form, self._meta(), check_v=2)
+        assert form.widget.focus_request == {"check": 2, "values": ["", ""], "notes": [[], []]}
+        assert out[-1] == "❌ empty form"
 
     def test_article_false_passed_to_check_noun_slot(self, gu):
         # article=False (e.g. a Modern Greek "simple" bare-noun mode toggle)
@@ -7007,7 +7032,7 @@ class TestAdjectiveParadigmDrillForm(_ParadigmDrillFormBase):
             gu, "check_adjective_slot", "check_adjective_test",
             lambda form: self._call(gu, self._state(), self._VOCAB[0], form),
             ["asd", "καλή"] + [""] * 4)
-        assert reply == {"request_id": 1, "advance_to": None, "note": [f"❌ {['asd'] + [''] * 5}"]}
+        assert reply["request_id"] == 1 and reply["notes"][0] == [f"❌ {['asd'] + [''] * 5}"]
 
     def test_next_button_persists_and_advances_regardless_of_correctness(self, gu):
         cv = self._VOCAB[0]
@@ -7061,7 +7086,7 @@ class TestPronounParadigmDrillForm(_ParadigmDrillFormBase):
             gu, "check_pronoun_slot", "check_pronoun_test",
             lambda form: self._call_form(gu.pronoun_paradigm_drill_form, self._state(), self._VOCAB[0], form),
             ["asd", "κανένα"] + [""] * 4)
-        assert reply == {"request_id": 1, "advance_to": None, "note": [f"❌ {['asd'] + [''] * 5}"]}
+        assert reply["request_id"] == 1 and reply["notes"][0] == [f"❌ {['asd'] + [''] * 5}"]
 
     def test_error_tracking_wiring_reaches_pronoun(self, gu):
         # Confirms get_errors/set_errors/get_retry_cnt/set_retry_cnt reach
@@ -9395,3 +9420,19 @@ class TestRenderGlossSheet:
         note = {"word": "w", "meaning": "m"}
         assert "Примечание на полях" in str(gu_form.render_gloss_sheet("p", None, None, selected_word="", note=note, lang="ru"))
         assert "Σημείωση στο περιθώριο" in str(gu_form.render_gloss_sheet("p", None, None, selected_word="", note=note, lang="el"))
+
+
+class TestVerbCheckLines:
+    def test_one_colon_after_the_slot_and_the_correct_forms_sorted(self):
+        from types import SimpleNamespace
+        gu = GreekUtils(_StubBackend(), _FormMo())
+        form = SimpleNamespace(value=["λάθος"], active_slots=[gu._cfg.verb_slots[0]])
+        with patch.object(gu, "_verb_forms", return_value=["γ", "α", "β"]):
+            _, fb = gu.check_verb_test("x", form, "present", lang="en")
+        assert "]: " in fb and ":]" not in fb
+        assert "α/β/γ" in fb
+
+    def test_a_line_that_names_no_slot_goes_under_no_field(self):
+        # an unknown tense gives the same line for each field: it stays below the form, once
+        full = lambda cap: (False, "unknown tense: x")
+        assert GreekUtils._field_note(lambda live: live, full, ["a", "b"], 0) == []

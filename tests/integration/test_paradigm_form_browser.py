@@ -81,7 +81,28 @@ def test_check_clicked_at_once_after_typing_grades_the_typed_text(browser, base_
     with _page(browser, base_url) as page:
         page.locator(FIELD).first.fill("yy1")  # no wait: the click comes before the widget's 300 ms send
         page.get_by_role("button", name="Check", exact=True).click(delay=hold_ms)
-        sync_api.expect(page.get_by_text('"yy1"').first).to_be_visible(timeout=15000)
+        sync_api.expect(page.locator(NOTE, has_text='"yy1"')).to_be_visible(timeout=15000)
+        page.wait_for_timeout(1500)
+        assert page.get_by_text('"yy1"').count() == 1  # under the field only, no copy below the form
+        page.locator(FIELD).first.fill("yy2")
+        page.locator(FIELD).first.fill("yy1")  # editing removed the note; the same answer checked again gets it back
+        sync_api.expect(page.locator(NOTE).first).to_be_hidden()
+        page.wait_for_timeout(600)
+        page.get_by_role("button", name="Check", exact=True).click()
+        sync_api.expect(page.locator(NOTE, has_text='"yy1"')).to_be_visible(timeout=15000)
+
+
+def test_check_puts_under_each_field_its_own_line(browser, base_url):
+    with _page(browser, base_url) as page:
+        page.locator(FIELD).nth(0).fill("yy1")
+        page.locator(FIELD).nth(1).fill("zz2")
+        page.wait_for_timeout(600)
+        page.get_by_role("button", name="Check", exact=True).click()
+        sync_api.expect(page.locator(NOTE)).to_have_count(2, timeout=15000)
+        first, second = page.locator(NOTE).nth(0), page.locator(NOTE).nth(1)
+        assert '"yy1"' in first.inner_text() and '"zz2"' not in first.inner_text()
+        assert '"zz2"' in second.inner_text() and '"yy1"' not in second.inner_text()
+        assert first.bounding_box()["y"] < page.locator(FIELD).nth(1).bounding_box()["y"] < second.bounding_box()["y"]
 
 
 def test_typing_in_the_field_removes_its_note(browser, base_url):

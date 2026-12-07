@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.1",
-#     "eee-project>=1.30.0",
+#     "eee-project>=1.30.1",
 # ]
 # ///
 """interactive_text and mixed_language_notes demo — a poem with clickable words and highlight sets,
@@ -67,6 +67,7 @@ def _(CSS, LINES, SETS, TOKENS, eee, mo, use_css):
         mo,
         lines=LINES,
         clickable=set(TOKENS),
+        wrap=True,
         word_classes=SETS,
         css=CSS if use_css.value else None,
     )
@@ -464,7 +465,7 @@ def _(mo):
     mo.md(r"""
     # `mixed_language_notes` — comments tied to words of the poem
 
-    `mixed_language_notes` shows the poem next to one translation and, under them, a card per comment.
+    `mixed_language_notes` shows the poem next to one translation (under it when the block is too narrow to give it 14rem, as on a phone) and, under them, a card per comment.
     Each comment names the poem's own words it is about (`fragments`, several separated by ` | `) and
     carries its text per UI language. Choose a card and its words are highlighted in the Greek text;
     every card stays visible. It is plain HTML/CSS — no widget, no round trip — so the highlight is

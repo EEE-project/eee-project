@@ -2054,7 +2054,8 @@ mo.vstack([trans_selector, eee.mixed_language_notes(
   downloaded from `remote_base` when given, otherwise `FileNotFoundError`.
 - `mixed_language_notes(mo, *, stanzas, translator, notes, lang="en", heading=None, hint=None, block_id="mx")` —
   returns a `mo.Html`: the Greek lines in a left column and the chosen
-  translation in a right one, then the block's heading and hint, then one
+  translation in a right one (under the Greek lines when the block is too
+  narrow to give it 14rem, as on a phone), then the block's heading and hint, then one
   card per row (its fragments in bold, then its comment in `lang`). Choosing
   a card highlights its fragments in the Greek text; all cards stay visible.
   `stanzas` is the list the lesson notebooks build —
@@ -2270,9 +2271,8 @@ return noun_fb, noun_ok
   `isComposing`, or `keyCode` 229) is left to the browser and submits
   nothing (1.29.0+), here and in `diacritics_text`.
 - A reply may carry `"note": [line, ...]` (new in 1.27.0): plain-text lines that the
-  form draws right under the field the Enter came from. The "Paradigm drill (3-cell
-  API)" recipe does this for a wrong answer, so on a phone the message is under the
-  field being typed in, not under all the rows. A hand-rolled reply can do the same:
+  form draws right under the field the Enter came from, so on a phone the message is
+  under the field being typed in, not under all the rows. A hand-rolled reply can do this:
 
   ```python
   form.widget.focus_request = {"request_id": req_id, "advance_to": None,
@@ -2281,6 +2281,11 @@ return noun_fb, noun_ok
 
   The form scrolls the lines into view when they are off the screen and removes them
   when the field is edited or when a reply without a `note` comes for it.
+- Since 1.30.1 the "Paradigm drill (3-cell API)" recipe shows every message of a wrong
+  answer under its field, on Check and on Enter, and writes no copy below the buttons.
+  Its reply holds `"notes"` (one list of lines per field) and `"values"` (the checked
+  answers; a field edited since then gets no line). A message that belongs to no field,
+  such as an empty form, still shows below the buttons.
 
 ---
 

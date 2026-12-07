@@ -256,10 +256,14 @@ def test_the_blank_translation_entry_removes_the_card(browser, base_url):
     with _page(browser, base_url, WIDE) as page:
         picker = page.locator(TRANSLATION, has=page.locator("option", has_text="with margin notes"))
         assert page.locator(f"{STANZA} .eee-tr").count() == 1
+        _settle(page)  # the other cells have drawn their poems
+        poem_lines = page.locator(".eee-itext.wrap .eee-line")  # the lines of every wrapped poem on the page
+        lines_before = poem_lines.count()
+        assert lines_before >= 2  # the 2 lines of the stanza at least
         picker.select_option("--")
         _settle(page)
         assert page.locator(f"{STANZA} .eee-tr").count() == 0
-        assert page.locator(".eee-itext.wrap .eee-line").count() == 2  # the poem stays, without the grid around it
+        assert poem_lines.count() == lines_before  # the poem stays, without the grid around it
 
 
 def test_in_a_dark_theme_the_chosen_word_and_note_stay_readable(browser, dark_url):
@@ -561,6 +565,62 @@ def test_a_chosen_comment_card_stays_after_a_new_translation_and_language(browse
         _text_when(page, lambda t: "О муже мне расскажи" in t)
         _settle(page)
         sync_api.expect(page.locator("input#mxr1")).to_be_checked()
+
+
+def test_the_translation_of_the_poem_stands_under_it_on_a_phone_and_beside_it_on_a_wide_page(browser, base_url):
+    def columns(page):
+        page.wait_for_selector(".mxt", timeout=60000)
+        return _box(page, ".mxt > div:nth-child(1)"), _box(page, ".mxt > div:nth-child(2)")
+
+    with _page(browser, base_url, PHONE) as page:
+        greek, translation = columns(page)
+        assert translation["y"] >= greek["y"] + greek["height"] - 1
+        assert translation["x"] + translation["width"] <= PHONE
+    with _page(browser, base_url, WIDE) as page:
+        greek, translation = columns(page)
+        assert translation["x"] >= greek["x"] + greek["width"] - 1
+        assert abs(translation["y"] - greek["y"]) < 5
+
+
+def _poem_html():  # the block as a lesson draws it, without the marimo page around it
+    import marimo as mo
+
+    from eee_project import mixed_language_notes
+
+    stanza = {"ref": "1", "lines": ["Σα βγεις στον πηγαιμό για την Ιθάκη,", "να εύχεσαι νάναι μακρύς ο δρόμος,"],
+              "translations": {"A": "When you set out for Ithaca,\nwish that the road be long,"}}
+    return mixed_language_notes(mo, stanzas=[stanza], translator="A", notes=[{"fragments": "πηγαιμό", "en": "a note", "ru": "", "el": ""}]).text
+
+
+@pytest.mark.parametrize("parent", ['<div style="display:flex">{}</div>', '<div style="display:inline-block">{}</div>'], ids=["flex row", "inline-block"])
+def test_the_poem_block_keeps_its_width_in_a_parent_that_is_as_wide_as_its_content(browser, parent):
+    # container-type: inline-size would draw the block 0 px wide here, as in an mo.hstack
+    page = browser.new_page(viewport={"width": WIDE, "height": 700})
+    try:
+        page.set_content(f'<body style="margin:0">{parent.format(_poem_html())}</body>')
+        block, translation = _box(page, ".mxc"), _box(page, ".mxt > div:nth-child(2)")
+        assert block["width"] > 300
+        assert translation["x"] + translation["width"] <= block["x"] + block["width"] + 1  # beside or under, never past the block
+    finally:
+        page.close()
+
+
+def test_the_translation_goes_under_the_greek_lines_when_it_would_get_less_than_14rem(browser):
+    page = browser.new_page(viewport={"width": 1400, "height": 700})
+    try:
+        def columns(block_width):
+            page.set_content(f'<body style="margin:0"><div style="width:{block_width}px">{_poem_html()}</div></body>')
+            return _box(page, ".mxt > div:nth-child(1)"), _box(page, ".mxt > div:nth-child(2)")
+
+        greek_width = round(columns(1000)[0]["width"])
+        gap, rem = 24, 16  # column-gap 1.5rem; 14rem = 224 px
+        greek, translation = columns(greek_width + gap + 100)  # the Greek fits, 100 px are left for the translation
+        assert translation["y"] >= greek["y"] + greek["height"] - 1
+        greek, translation = columns(greek_width + gap + 14 * rem + 100)  # 14rem and more are left
+        assert translation["x"] >= greek["x"] + greek["width"] - 1
+        assert abs(translation["y"] - greek["y"]) < 5
+    finally:
+        page.close()
 
 
 def test_a_new_language_keeps_the_exercise_direction(browser, base_url):

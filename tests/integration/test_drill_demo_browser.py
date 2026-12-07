@@ -91,9 +91,15 @@ def _to_russian(page):
     page.wait_for_timeout(3000)  # a lost choice or round shows only after the cells have run again
 
 
+def _to_verbs(page):
+    _radio(page, "Verbs").click()
+    # the progress line "1 / 3" is the same for the nouns: wait for the first verb itself, which can take some seconds
+    sync_api.expect(page.get_by_text("I write").first).to_be_visible(timeout=30000)
+
+
 def test_a_new_tense_starts_a_new_round(browser, base_url):
     with _page(browser, base_url) as page:
-        _radio(page, "Verbs").click()
+        _to_verbs(page)
         _skip_a_word(page)
         _choose(page, "Aorist")
         _expect_progress(page, "1 / 3")
@@ -173,8 +179,7 @@ def _only_the_first_word(page):
 def test_a_new_language_keeps_the_typed_text(browser, base_url, part):
     with _page(browser, base_url) as page:
         if part:
-            _radio(page, part).click()
-            page.wait_for_timeout(2000)
+            _to_verbs(page)
         page.locator(FIELD).first.fill("αβγ")
         _leave_the_field_for_the_menu(page, "Русский")
         _to_russian(page)
@@ -188,8 +193,7 @@ def test_a_new_language_keeps_the_typed_text(browser, base_url, part):
 
 def test_a_new_tense_does_not_keep_the_typed_text(browser, base_url):
     with _page(browser, base_url) as page:
-        _radio(page, "Verbs").click()
-        page.wait_for_timeout(1000)
+        _to_verbs(page)
         _only_the_first_word(page)  # the same word comes back in the new tense
         page.locator(FIELD).first.fill("αβγ")
         _leave_the_field_for_the_menu(page, "Aorist")
