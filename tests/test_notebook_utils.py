@@ -608,9 +608,11 @@ class TestEeeTopbar:
                             lang="en", titles="My Course")
         assert "My Course" in result.s
 
-    def test_empty_back_url_returns_none(self):
-        assert eee_topbar(_StubHtmlMo(), back_url="", lang="en", titles="X") is None
-        assert eee_topbar(_StubHtmlMo(), back_url=None, lang="en", titles="X") is None
+    def test_empty_back_url_shows_title_without_link(self):
+        for back in ("", None):
+            result = eee_topbar(_StubHtmlMo(), back_url=back, lang="en", titles="X")
+            assert 'tb-back" href' not in result.s
+            assert '<span class="tb-back">X</span>' in result.s
 
     def test_default_opens_new_tab(self):
         result = eee_topbar(_StubHtmlMo(), back_url="https://x.com", lang="en", titles="X")
@@ -644,17 +646,15 @@ class TestEeeTopbar:
         assert "gtag" in widget._esm
 
     def test_ga_no_back_url_returns_html(self):
-        # vstack-wrapped (not the bare widget) -- see the branch's own
-        # comment: a bare anywidget cell output doesn't reliably mount in a
-        # real WASM export, confirmed via a real browser, not unit-testable
-        # with this stub (no real DOM/mount step).
+        # The GA widget stands after the bar in the vstack, never alone: a
+        # bare anywidget cell output doesn't reliably mount in a real WASM export.
         import eee_project.notebook_utils as _nu
         if not _nu._ANYWIDGET_OK:
             pytest.skip("anywidget not installed")
         result = eee_topbar(_FormMo(), back_url="", lang="en",
                             titles="T", ga_config={"measurement_id": "G-TEST123"})
         assert result is not None
-        assert "G-TEST123" in result[0]._esm
+        assert "G-TEST123" in result[1]._esm
 
     def test_ga_falls_back_to_plain_html_without_anywidget(self):
         import eee_project.notebook_utils as _nu
@@ -720,7 +720,7 @@ class TestEeeTopbarPageTitles:
 
     def test_no_back_url_still_sets_the_title(self):
         result = self._topbar(back_url="", page_titles={"en": "E"})
-        assert len(result) == 1 and result[0].page_title == "E"
+        assert len(result) == 2 and result[1].page_title == "E"
 
     def test_index_style_also_sets_the_title(self):
         bar, widget = self._topbar(back_url=None, style="index", page_titles={"en": "E"})

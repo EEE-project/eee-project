@@ -305,8 +305,9 @@ with only `"en"`, or a lessons TSV with only the `label_en`, `title_en` and
 `eee_topbar` supports two styles via `style=`:
 
 - `style="back"` (default) — `◀ {title}` linking to `back_url`. For content
-  pages one level below an index. Pass `back_url=None` or `""` to suppress
-  the topbar entirely.
+  pages one level below an index. Pass `back_url=None` or `""` to drop the
+  link: the title stays as plain text (a lesson whose index list failed to
+  load shows its title this way).
 - `style="index"` — for index/landing pages. With no `back_url`: plain,
   non-clickable `{icon} {title}` (default `icon="●"`, this page's own name)
   — a top-level index, or one scoped only to its own level. With `back_url`
@@ -374,7 +375,7 @@ _ga = load_ga_config()                  # looks in the current working directory
 
 Returns `None` silently if the file is missing — GA is disabled, the topbar
 renders normally. When `back_url` is empty but `ga_config` is set, the topbar
-is suppressed but the GA script is still injected.
+shows the title without a link, and the GA script is still injected.
 
 For a notebook with no topbar at all (a standalone library demo, say),
 `eee_ga_tracker(mo, ga_config)` fires the GA4 pageview with no visible UI,

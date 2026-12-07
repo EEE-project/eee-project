@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.30.2 - 2026-12-07
+
+- Changed: `eee_topbar` with no `back_url` (`None` or `""`) shows the page title as plain text, in both styles. Before, the back style hid the whole bar. A lesson whose index list failed to load (`ConfigStore.from_url`) showed no bar at all.
+- Checked: the unit test of the empty `back_url` now checks the title and that no link is drawn.
+
 ## 1.30.1 - 2026-12-07
 
 - Changed: the paradigm drills no longer write the message of a wrong answer twice. It shows under its input field, on Check and on Enter, and the copy below the buttons is gone. A message that belongs to no field stays below the buttons. Checked: 4 new unit tests and 1 new browser test (each field gets its own line); the browser test of Check now needs the line under the field and no copy. The lines were also seen in Firefox and WebKit.

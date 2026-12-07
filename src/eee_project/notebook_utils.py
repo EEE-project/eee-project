@@ -422,9 +422,8 @@ def eee_topbar(mo, back_url: str, lang: str, titles: "dict | str", *, style: str
     Args:
         mo:            The marimo module (passed from the cell's imports).
         back_url:      URL for the left-side link. Pass ``None`` or ``""`` to
-                       suppress the link — in ``style="back"`` this hides the
-                       whole bar (except GA); in ``style="index"`` the icon
-                       and title still render, just as plain (non-link) text.
+                       suppress the link: the title stays, as plain text, in
+                       both styles (``style="index"`` also keeps the icon).
         lang:          Current language code (e.g. ``"ru"``, ``"el"``, ``"en"``).
         titles:        This page's own name, as a ``{lang: name}`` dict or a
                        plain string. In ``style="index"`` with no
@@ -491,15 +490,8 @@ def eee_topbar(mo, back_url: str, lang: str, titles: "dict | str", *, style: str
         else:
             left = f'<span class="tb-back">{icon} {title}</span>'
     elif not back_url:
-        # A cell whose last expression is a *bare* mo.ui.anywidget(...) does
-        # not reliably mount/execute in a real marimo WASM export -- the
-        # identical widget wrapped in mo.vstack([...]) does, even with
-        # nothing else in it (confirmed directly: bare widget alone fired
-        # zero GA network requests across repeated live exports; the same
-        # widget in a 1-item vstack fired gtag.js + /g/collect correctly
-        # every time). Not unit-testable (the stub mo has no real DOM/mount
-        # step) -- verified via `marimo export html-wasm` + a real browser.
-        return mo.vstack(extras, gap=0) if extras else None
+        # No back_url (e.g. the lesson list did not load): title only, no link.
+        left = f'<span class="tb-back">{title}</span>'
     else:
         left = f'<a class="tb-back" href="{back_url}"{_target_attr}>◀ {title}</a>'
     bar = mo.Html(f"""{_TOPBAR_CSS}
