@@ -1657,8 +1657,10 @@ class _FormMo(_StubMoLayout):
         def radio(options=None, value=None, label=""):
             return _FakeRadio(options, value, label)
         @staticmethod
-        def multiselect(options=None, value=None, label=""):
-            return _FakeMultiselect(options, value, label)
+        def multiselect(options=None, value=None, label="", full_width=False):
+            sel = _FakeMultiselect(options, value, label)
+            sel.full_width = full_width
+            return sel
         @staticmethod
         def text(placeholder="", full_width=False, value=""):
             return type("_FT", (), {"value": value or ""})()
@@ -2948,6 +2950,9 @@ class TestMakeParadigmForm:
     """make_paradigm_form: multi-input paradigm drill widget."""
 
     _LABELS = ["1 sg:", "2 sg:", "3 sg:", "1 pl:", "2 pl:", "3 pl:"]
+
+    def test_a_field_asks_a_phone_keyboard_for_enter_not_next(self):
+        assert "inp.enterKeyHint='go'" in _PARA_ESM
 
     def _mo(self):
         return _FormMo()
@@ -8314,6 +8319,10 @@ class TestTranslatorChoice:
         assert sel.options == {"К": "К", "У": "У", crib: f"interlinear_{lang}"}
         assert sel.value == ["К", "У", f"interlinear_{lang}"]  # the keys, not the labels
         assert sel.label == word
+
+    def test_the_selector_is_full_width_only_when_asked(self, gu_form):
+        assert not gu_form.translator_multiselect(["К"], "en").full_width
+        assert gu_form.translator_multiselect(["К"], "en", full_width=True).full_width
 
     def _form(self, gu, state, **kw):
         cv_g, cv_s, _, rem_g, rem_s, _, sc_g, sc_s, _, rst_g, rst_s, hist_g, hist_s, _, fut_g, fut_s = state

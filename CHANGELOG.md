@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.30.3 - 2026-12-08
+
+- Fixed: an input of a paradigm drill can shrink on a narrow screen, so the drill and 4 demo pages no longer scroll sideways on a 320 px phone.
+- Fixed: in the paradigm drills the Enter key of an Android keyboard now checks the field. Before, in every field but the last one the keyboard used the key as "Next" and nothing was checked (seen with the Samsung keyboard in Brave).
+- Added: `translator_multiselect(..., full_width=True)` puts the label above the selector. The default does not change.
+- Checked: the phone browser test now runs at 320 px; the 7 demos were measured in Chromium, WebKit and Firefox at 390, 360 and 320 px.
+
 ## 1.30.2 - 2026-12-07
 
 - Changed: `eee_topbar` with no `back_url` (`None` or `""`) shows the page title as plain text, in both styles. Before, the back style hid the whole bar. A lesson whose index list failed to load (`ConfigStore.from_url`) showed no bar at all.

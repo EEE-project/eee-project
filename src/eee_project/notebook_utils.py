@@ -1334,7 +1334,7 @@ def diacritics_text(mo, *, placeholder: str = "", label: str = "", value: str = 
 _PARA_CSS = _bar_css(".eee-para-bar", "margin:6px 0 8px") + """\
 .eee-para-row{display:flex;align-items:center;gap:10px;margin:3px 0}
 .eee-para-lbl{min-width:58px;font-size:13px;color:#444;font-family:sans-serif;text-align:right}
-.eee-para-inp{flex:1;padding:5px 8px;font-size:15px;border:1px solid #ccc;border-radius:4px;
+.eee-para-inp{flex:1;min-width:0;padding:5px 8px;font-size:15px;border:1px solid #ccc;border-radius:4px;
   font-family:'GFS Didot','New Athena Unicode','Noto Serif',serif}
 .eee-para-inp:focus{outline:none;border-color:#003d82;box-shadow:0 0 0 2px rgba(0,61,130,0.15)}
 .eee-para-note{margin:0 0 4px;font-size:13px;line-height:1.4;color:#b3261e;font-family:sans-serif}
@@ -1497,6 +1497,8 @@ function render({model,el}){
     lblEl.textContent=lbl;
     const inp=document.createElement('input');
     inp.type='text';
+    // without it a phone keyboard makes Enter a «Next» key in every field but the last
+    inp.enterKeyHint='go';
     inp.className='eee-para-inp';
     inp.value=initVals[i]||'';
     inp.addEventListener('focus',()=>{focusedInp=inp;});
@@ -5843,18 +5845,19 @@ class GreekUtils:
         """
         return valid_translators is None or translator in valid_translators
 
-    def translator_multiselect(self, translators: "list[str]", lang: str) -> Any:
+    def translator_multiselect(self, translators: "list[str]", lang: str, full_width: bool = False) -> Any:
         """Multi-select of *translators* for the two translation exercises, every one selected at the start.
 
         ``.value`` is the list of the chosen translator keys: pass it as *valid_translators* to
         :meth:`stanza_match_widgets` and :meth:`stanza_match_form` (with ``translator_choice=True``),
         to :meth:`build_translation_presence_items` and to :meth:`translation_presence_form`.
         A crib key (``interlinear_<lang>``) shows as its label; the label of the selector is
-        in *lang*.
+        in *lang*. *full_width* puts the label above the selector, for a narrow screen.
         """
         shown = {_translator_display_name(t): t for t in translators}
         return self._mo.ui.multiselect(options=shown, value=list(shown),
-                                       label=self.ui_label('translators_selector_label', lang))
+                                       label=self.ui_label('translators_selector_label', lang),
+                                       full_width=full_width)
 
     def _stanza_match_pick_translation(self, stanza: dict,
                                         valid_translators: "list[str] | set[str] | None" = None

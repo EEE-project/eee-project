@@ -278,7 +278,6 @@ def _(mo):
             options=["verb", "noun", "adjective", "adverb"],
             value="verb",
             label="Part of speech",
-            inline=True,
         )
 
     return (make_pos_switcher,)
@@ -717,7 +716,6 @@ def _(mo):
         options=["verb", "noun", "adjective"],
         value="noun",
         label="Part of speech",
-        inline=True,
     )
     pos_sel_mg
     return (pos_sel_mg,)

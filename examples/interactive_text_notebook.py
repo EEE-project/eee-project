@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.1",
-#     "eee-project>=1.30.1",
+#     "eee-project>=1.30.3",
 # ]
 # ///
 """interactive_text and mixed_language_notes demo — a poem with clickable words and highlight sets,
@@ -230,7 +230,7 @@ def _(mo):
     the data `notes=` takes above) belong to the text widget of the section above and are not shown in the exercises.
 
     ```python
-    translators = gu.translator_multiselect(["literal", "with margin notes"], lang)   # all chosen at the start; .value = the keys
+    translators = gu.translator_multiselect(["literal", "with margin notes"], lang, full_width=True)   # all chosen at the start; .value = the keys
     gu.stanza_match_form(..., stanzas=STANZAS, direction=direction.value, lang=lang,
                          valid_translators=translators.value, translator_choice=True)   # fewer than 2 translators: a warning
     items = gu.balance_presence_items(
@@ -248,7 +248,7 @@ def _(mo):
 
 @app.cell
 def _(LESSON_STANZAS_BY_LANG, gu, kept, lang_choice, mo):
-    ex_translators = gu.translator_multiselect(list(LESSON_STANZAS_BY_LANG[lang_choice.value][0]["translations"]), lang_choice.value)
+    ex_translators = gu.translator_multiselect(list(LESSON_STANZAS_BY_LANG[lang_choice.value][0]["translations"]), lang_choice.value, full_width=True)
     _directions = {
         gu.ui_label("stanza_match_toggle_grc_to_tr", lang_choice.value): "grc_to_tr",
         gu.ui_label("stanza_match_toggle_tr_to_grc", lang_choice.value): "tr_to_grc",
@@ -257,7 +257,6 @@ def _(LESSON_STANZAS_BY_LANG, gu, kept, lang_choice, mo):
         options=_directions,
         value=kept.label(_directions, "direction", next(iter(_directions))),
         label=gu.ui_label("stanza_match_direction_label", lang_choice.value),
-        inline=True,
         on_change=kept.keep("direction"),
     )
     mo.hstack([ex_translators, ex_direction], justify="start", wrap=True, gap=1.5)
@@ -375,7 +374,7 @@ def _(mo):
 
 @app.cell
 def _(PRESENCE_STANZAS_BY_LANG, gu, lang_choice):
-    tp_translators = gu.translator_multiselect(list(PRESENCE_STANZAS_BY_LANG[lang_choice.value][0]["translations"]), lang_choice.value)
+    tp_translators = gu.translator_multiselect(list(PRESENCE_STANZAS_BY_LANG[lang_choice.value][0]["translations"]), lang_choice.value, full_width=True)
     tp_translators
     return (tp_translators,)
 
@@ -463,7 +462,7 @@ def _(
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    # `mixed_language_notes` — comments tied to words of the poem
+    # Comments tied to words of the poem
 
     `mixed_language_notes` shows the poem next to one translation (under it when the block is too narrow to give it 14rem, as on a phone) and, under them, a card per comment.
     Each comment names the poem's own words it is about (`fragments`, several separated by ` | `) and

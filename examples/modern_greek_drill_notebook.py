@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.1",
-#     "eee-project>=1.30.1",
+#     "eee-project>=1.30.3",
 #     "modern-greek-backend-eee>=1.0.0",
 #     "pandas==3.0.5",
 # ]
@@ -297,7 +297,8 @@ def _(
         # which the comment on that cell warns against.
         _controls = mo.hstack(
             [article_toggle] + ([indefinite_toggle] if article_toggle.value else []),
-            gap="1.5rem",
+            gap=1.5,
+            wrap=True,
         )
     else:
         _controls = full_mode_toggle

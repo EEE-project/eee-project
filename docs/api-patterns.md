@@ -1647,7 +1647,7 @@ The stanza match (`stanza_match_widgets` / `stanza_match_form`) and the exercise
 use. New in 1.26.0: a notebook can let the learner choose them.
 
 - `gu.translator_multiselect(translators, lang)` is a `mo.ui.multiselect` of the translators, every one selected at the
-  start. Its `.value` is the list of the chosen translator keys; a crib key (`interlinear_<lang>`) shows as its label; the
+  start (`full_width=True`, new in 1.30.3, puts the label above it, for a narrow screen). Its `.value` is the list of the chosen translator keys; a crib key (`interlinear_<lang>`) shows as its label; the
   label of the selector is the UI label `translators_selector_label`. Pass `.value` as `valid_translators=` to every call
   of the exercise, and read it in the cell that resets the exercise, so that a new choice starts a new session.
 - `stanza_match_form(..., valid_translators=choice.value, translator_choice=True)`: the exercise needs at least 2
