@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the gaps between the controls of 4 demo pages now apply. `mo.hstack(gap=)` takes a number in rem; the demos passed a string.
+
 ## 1.30.3 - 2026-12-08
 
 - Fixed: an input of a paradigm drill can shrink on a narrow screen, so the drill and 4 demo pages no longer scroll sideways on a 320 px phone.

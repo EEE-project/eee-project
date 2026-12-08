@@ -193,7 +193,7 @@ def _(
         _controls.append(tense_selector)
         if voice_selector is not None:
             _controls.append(voice_selector)
-    mo.hstack(_controls, gap="1rem", justify="start", wrap=True)
+    mo.hstack(_controls, gap=1, justify="start", wrap=True)
     return
 
 

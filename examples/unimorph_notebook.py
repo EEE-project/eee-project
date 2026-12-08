@@ -112,7 +112,7 @@ def _(lang_selector, mo, pos_selector, terms_lang):
     _show_terms = lang_selector.value in {"ell", "grc", "lat", "rus", "spa", "tur"}
     mo.hstack(
         [lang_selector, pos_selector] + ([terms_lang] if _show_terms else []),
-        gap="1rem", justify="start", wrap=True,
+        gap=1, justify="start", wrap=True,
     )
     return
 

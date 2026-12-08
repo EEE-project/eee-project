@@ -124,7 +124,7 @@ def _(backend_selector, gender_selector, mo, pos_selector):
     _controls = [backend_selector, pos_selector]
     if pos_selector.value == "adjective":
         _controls.append(gender_selector)
-    mo.hstack(_controls, gap="1rem", justify="start", wrap=True)
+    mo.hstack(_controls, gap=1, justify="start", wrap=True)
     return
 
 

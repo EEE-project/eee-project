@@ -6,6 +6,7 @@ all, and an error makes the process exit non-zero.
 """
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from collections import Counter
@@ -123,3 +124,9 @@ def test_a_new_session_of_the_interactive_text_demo_resets_all_six_quiz_states()
     setters = {n.func.id for n in ast.walk(cells[0]) if isinstance(n, ast.Call)
                and isinstance(n.func, ast.Name) and n.func.id.startswith("tp_set_")}
     assert setters == {"tp_set_cv", "tp_set_remaining", "tp_set_score", "tp_set_history", "tp_set_future", "tp_set_restore_entry"}
+
+
+def test_no_example_passes_a_string_gap():
+    """marimo adds the unit itself: gap="1rem" becomes the invalid CSS 1remrem, and nothing fails."""
+    bad = [p.name for p in SCRIPTS if re.search(r"""gap\s*=\s*f?["']""", p.read_text(encoding="utf-8"))]
+    assert not bad

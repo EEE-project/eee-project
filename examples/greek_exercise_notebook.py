@@ -69,7 +69,7 @@ def _(mo):
     cmp_a = mo.ui.text(value="λεγε", label="Your answer")
     cmp_b = mo.ui.text(value="λέγε", label="Expected form")
     cmp_strict = mo.ui.switch(label="Require diacritics")
-    mo.hstack([cmp_a, cmp_b, cmp_strict], gap="1.5rem", align="end")
+    mo.hstack([cmp_a, cmp_b, cmp_strict], gap=1.5, align="end", wrap=True)
     return cmp_a, cmp_b, cmp_strict
 
 
