@@ -1,10 +1,10 @@
 # Changelog
 
-## 1.31.0 - 2026-12-09
+## 1.31.0 - 2026-12-10
 
 - Fixed: the gaps between the controls of 4 demo pages now apply. `mo.hstack(gap=)` takes a number in rem; the demos passed a string.
 - Fixed: the error for a language with no backend names the real backend packages. The docs and examples use the current module and repository names.
-- Fixed: `analyze()` and `list_lemmas()` return UniMorph's results for the languages that UniMorph registers itself (`la`, `ru`, `es`, `tr`). The registry built UniMorph without its language, so both returned `[]`.
+- Fixed: `analyze()` and `list_lemmas()` return UniMorph's results for the languages that UniMorph registers itself (`la`, `ru`, `es`, `tr`) with `unimorph-backend-eee` 1.1.0 or later. The registry built UniMorph without its language, so both returned `[]`.
 - Changed: a backend whose `analyze()` or `list_lemmas()` takes a `language` argument receives the language of the call. Other backends are called as before.
 - Removed: the `eee_project.backends` modules (`ModernGreekBackend`, `UniMorphBackend`, `ud_to_unimorph_tag`) and the UniMorph data files `ell.tsv` and `grc.tsv`. The package carried 13.3 MB of UniMorph data, although the README said that no backends were bundled. `unimorph-backend-eee` ships both data files, and its `ell.tsv` contains every line of the removed one. Install `modern-greek-backend-eee` for Modern Greek and `unimorph-backend-eee` for UniMorph.
 - Checked: 1944 tests pass, 8 of them for the registry fix. With Playwright, the 189 integration tests pass, 90 of them browser tests. `make check` passes.
