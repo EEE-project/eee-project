@@ -17,6 +17,14 @@ def test_unsupported_language_error_has_install_hint():
     assert "register_backend" in str(exc)
 
 
+def test_unsupported_language_error_names_real_backend_packages():
+    msg = str(UnsupportedLanguageError("la"))
+    assert "modern-greek-backend-eee" in msg
+    assert "ancient-greek-backend-eee" in msg
+    assert "unimorph-backend-eee" in msg
+    assert "la-eee" not in msg
+
+
 def test_backend_load_error_chains_cause():
     cause = ImportError("no module named 'latin_eee'")
     try:

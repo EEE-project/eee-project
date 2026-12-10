@@ -23,10 +23,10 @@ from unimorph_backend_eee import UniMorphBackend
 
 eee.register_backend("el", ModernGreekBackend())
 eee.register_backend("el", ModernGreekBackend(), backend="modern-greek")
-eee.register_backend("el", UniMorphBackend(), backend="unimorph")
+eee.register_backend("el", UniMorphBackend(language="el"), backend="unimorph")
 eee.register_backend("grc", AncientGreekBackend())
 eee.register_backend("grc", AncientGreekBackend(), backend="ancient-greek")
-eee.register_backend("grc", UniMorphBackend(), backend="unimorph")
+eee.register_backend("grc", UniMorphBackend(language="grc"), backend="unimorph")
 eee.set_chain("grc", ["ancient-greek", "unimorph"])
 
 

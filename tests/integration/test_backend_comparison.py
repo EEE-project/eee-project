@@ -19,7 +19,7 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture(autouse=True)
 def clear_index_cache():
-    from eee_project.backends.unimorph import _INDEX_CACHE
+    from unimorph_backend_eee.backend import _INDEX_CACHE
     _INDEX_CACHE.clear()
     yield
     _INDEX_CACHE.clear()

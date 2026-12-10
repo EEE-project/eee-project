@@ -1,8 +1,8 @@
 """
 Integration tests for the Ancient Greek (grc) backend via eee public API.
 
-Requires ancient-greek-morphology-eee installed (dev dependency).
-The backend is auto-discovered via the eee.backends.v1 entry point.
+Requires ancient-greek-backend-eee installed (dev dependency).
+The backend is auto-discovered via the eee_project.backends.v1 entry point.
 """
 import eee_project as eee
 

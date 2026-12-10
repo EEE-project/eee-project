@@ -2,12 +2,8 @@
 """
 One-time evaluation: compare UniMorphBackend vs dedicated backends for MG and AG.
 
-Requires unimorph_inflect installed with model weights:
-    uv run --extra unimorph python -c "import unimorph_inflect; unimorph_inflect.download('ell')"
-    uv run --extra unimorph python -c "import unimorph_inflect; unimorph_inflect.download('grc')"
-
 Run:
-    uv run --extra unimorph python evaluation/compare_backends.py
+    uv run python evaluation/compare_backends.py
 
 Output:
     evaluation/unimorph-vs-dedicated.md
@@ -19,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-import eee
+import eee_project as eee
 from unimorph_backend_eee import UniMorphBackend
 
 try:

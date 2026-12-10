@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.resources
+import inspect
 
 import yaml
 
@@ -27,10 +28,21 @@ _fallback: object | None = None        # catch-all backend
 # ── Internal helpers ──────────────────────────────────────────────────────────
 
 
-def _load_ep_instance(group: str, ep_name: str, cache_key: str, error_code: str) -> object | None:
+def takes_language(obj: object) -> bool:
+    """True when a backend method declares a ``language`` parameter."""
+    try:
+        return "language" in inspect.signature(obj).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def _load_ep_instance(
+    group: str, ep_name: str, cache_key: str, error_code: str
+) -> object | None:
     """Load and instantiate the first entry point matching ep_name in group.
 
     Caches the result under cache_key and returns it, or returns None if not found.
+    The class is called with no arguments.
     """
     try:
         eps = importlib.metadata.entry_points(group=group)
@@ -51,7 +63,7 @@ def _load_ep_instance(group: str, ep_name: str, cache_key: str, error_code: str)
 def _load_from_entry_points(language_code: str) -> object | None:
     """Search eee_project.backends.v1 for language_code and instantiate if found."""
     instance = _load_ep_instance(
-        "eee_project.backends.v1", language_code, language_code, language_code
+        "eee_project.backends.v1", language_code, language_code, language_code,
     )
     if instance is not None:
         alias = _lang_to_default.get(language_code)
@@ -69,7 +81,7 @@ def _load_named_from_entry_points(language_code: str, name: str) -> object | Non
     if _lang_to_default.get(language_code) == name:
         return _load_from_entry_points(language_code)
     return _load_ep_instance(
-        "eee_project.named_backends.v1", name, f"{language_code}:{name}", name
+        "eee_project.named_backends.v1", name, f"{language_code}:{name}", name,
     )
 
 
@@ -80,7 +92,7 @@ def _load_yaml_data() -> tuple[dict[str, str], dict[str, str], dict[str, dict], 
     language_info()) can read it without re-reading and re-parsing the file.
 
     Returns empty dicts on any error so a missing or corrupt data file does not
-    abort import eee.
+    abort import eee_project.
     """
     try:
         data_path = importlib.resources.files("eee_project.data").joinpath("languages.yaml")

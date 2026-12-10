@@ -22,7 +22,7 @@ Like `inflect()` but returns an `InflectResult` with `.forms`, `.source`, `.trie
 
 ### `eee.list_lemmas(pos, language=None, backend=None) → list[str]`
 
-Returns lemmas available in the backend's corpus for `pos`. With `backend=None` and a chain registered, queries every chain backend and returns a deduplicated union. Returns `[]` for algorithm-based backends with no finite vocabulary, or backends without `list_lemmas()`.
+Returns lemmas available in the backend's corpus for `pos`. With `backend=None` and a chain registered, queries every chain backend and returns a deduplicated union. Returns `[]` for algorithm-based backends with no finite vocabulary, or backends without `list_lemmas()`. A backend whose `list_lemmas()` takes a `language` argument receives it.
 
 ### `eee.list_lemmas_traced(pos, language, backend=None) → list[LemmaEntry]`
 
@@ -30,7 +30,7 @@ Like `list_lemmas()` but returns one `LemmaEntry(lemma, source)` per `(lemma, ba
 
 ### `eee.analyze(form, language=None, backend=None) → list[dict]`
 
-Reverse lookup: candidate morphological analyses for a surface form, each a `{"lemma", "pos", "tag", "features"}` dict (`features` is a UD FEATS dict). With `backend=None` and a chain registered, queries every chain backend and returns a deduplicated union (by lemma+pos+tag). Returns `[]` for a form matching nothing, or for backends without `analyze()`. Ambiguous by design — a syncretic surface form commonly yields multiple candidates; disambiguation is left to the caller.
+Reverse lookup: candidate morphological analyses for a surface form, each a `{"lemma", "pos", "tag", "features"}` dict (`features` is a UD FEATS dict). With `backend=None` and a chain registered, queries every chain backend and returns a deduplicated union (by lemma+pos+tag). Returns `[]` for a form matching nothing, or for backends without `analyze()`. Ambiguous by design — a syncretic surface form commonly yields multiple candidates; disambiguation is left to the caller. A backend whose `analyze()` takes a `language` argument receives it.
 
 ### `eee.analyze_traced(form, language, backend=None) → list[AnalysisEntry]`
 
@@ -116,6 +116,8 @@ xx = "my_xx_eee.backend:MyBackend"
 [project.entry-points."eee_project.named_backends.v1"]
 my-backend = "my_xx_eee.backend:MyBackend"
 ```
+
+The registry calls the class with no arguments. Each `inflect()` call gets `language=`. `analyze()` and `list_lemmas()` get `language=` when they take a `language` parameter.
 
 A backend can also offer **slot templates**: the optional method `get_slot_templates(self, lang, pos, terms_lang="en")`, which returns the paradigm slots (a `list[SlotTemplate]`, with labels in `terms_lang`) for `(lang, pos)`, or `None` when it has none. `eee.get_slot_templates()` returns that result, or `None` for a backend without the method. `inflect_slot()` raises `PosNotSupportedError` when the method exists and returns `None` for `pos`; a backend without the method is not treated as "pos not supported". `eee.SupportsSlotTemplates` is the `typing.Protocol` that describes this method, for type annotations and static checkers.
 

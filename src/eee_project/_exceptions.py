@@ -11,7 +11,8 @@ class UnsupportedLanguageError(Exception):
         else:
             msg = (
                 f"No backend registered for language '{language_code}'. "
-                f"Install a backend package (e.g., pip install {language_code}-eee) "
+                f"Install a backend package (e.g., modern-greek-backend-eee, "
+                f"ancient-greek-backend-eee or unimorph-backend-eee) "
                 f"or register one with eee.register_backend()."
             )
         super().__init__(msg)

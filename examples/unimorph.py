@@ -1,12 +1,12 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = [
-#     "eee-project @ git+https://codeberg.org/EEE-project/eee.git",
+#     "eee-project @ git+https://codeberg.org/EEE-project/eee-project.git",
 #     "unimorph-backend-eee @ git+https://codeberg.org/EEE-project/unimorph-backend-eee.git",
 # ]
 #
 # [tool.uv.sources]
-# eee-project = { git = "https://codeberg.org/EEE-project/eee.git" }
+# eee-project = { git = "https://codeberg.org/EEE-project/eee-project.git" }
 # unimorph-backend-eee = { git = "https://codeberg.org/EEE-project/unimorph-backend-eee.git" }
 # ///
 """UniMorph TSV-lookup backend — nouns, adjectives, and verbs across six languages.

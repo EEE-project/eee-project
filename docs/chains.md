@@ -5,7 +5,7 @@ for a given language. Chains have no defaults and must be registered explicitly
 at application startup:
 
 ```python
-import eee
+import eee_project as eee
 from ancient_greek_backend_eee import AncientGreekBackend
 from unimorph_backend_eee import UniMorphBackend
 
@@ -14,7 +14,7 @@ eee.register_backend("grc", AncientGreekBackend(), backend="ancient-greek")
 # AncientGreekBackend(lexicons=["homer"])                     # Homeric (~2335 verbs)
 # AncientGreekBackend(lexicons=["pratt", "ltrg", "lsj"])      # Classical Attic (verbs + nouns)
 # AncientGreekBackend(lexicons=["homer", "lxx", "morphgnt"])  # all corpora (~5055 verbs)
-eee.register_backend("grc", UniMorphBackend(), backend="unimorph")
+eee.register_backend("grc", UniMorphBackend(language="grc"), backend="unimorph")
 eee.set_chain("grc", ["ancient-greek", "unimorph"])
 ```
 
@@ -26,7 +26,7 @@ order and the first non-empty result is returned. Callers that pass an explicit
 ## Chain API
 
 ```python
-from eee import set_chain, get_chain, inflect_traced
+from eee_project import set_chain, get_chain, inflect_traced
 
 # Override the default chain for grc
 set_chain("grc", ["ancient-greek", "unimorph"])
@@ -52,7 +52,7 @@ Hooks are optional callables that wrap the chain for preprocessing or
 post-processing:
 
 ```python
-from eee import HookContext
+from eee_project import HookContext
 
 def normalize(lemma, features, pos, ctx: HookContext):
     """Pre-hook: rewrite inputs before any backend sees them."""

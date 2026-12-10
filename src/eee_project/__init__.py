@@ -30,7 +30,7 @@ from eee_project.notebook_utils import (
     _INC as increment_counter,
 )
 
-__version__ = "1.30.3"
+__version__ = "1.31.0"
 
 _UNSET = object()  # sentinel distinguishing "not provided" from explicit None
 
@@ -271,6 +271,11 @@ def inflect_traced(
     return InflectResult(forms=result, source=source, tried=[backend_key], by_backend={backend_key: set(result)})
 
 
+def _call_backend(fn, arg, language: str):
+    """Call fn(arg), with language= only when the backend method names it."""
+    return fn(arg, language=language) if _registry.takes_language(fn) else fn(arg)
+
+
 def _chain_walk_traced(lang: str, backend: str | None, method_name: str, arg, entry_ctor):
     """Query method_name(arg) on each backend in the chain (or an explicit backend=).
 
@@ -287,7 +292,7 @@ def _chain_walk_traced(lang: str, backend: str | None, method_name: str, arg, en
         if fn is None:
             return []
         key = f"{lang}:{backend}"
-        return [entry_ctor(item, key) for item in fn(arg)]
+        return [entry_ctor(item, key) for item in _call_backend(fn, arg, lang)]
 
     chain = _registry.get_chain(lang)
     if not chain:
@@ -295,7 +300,7 @@ def _chain_walk_traced(lang: str, backend: str | None, method_name: str, arg, en
         fn = getattr(b, method_name, None)
         if fn is None:
             return []
-        return [entry_ctor(item, lang) for item in fn(arg)]
+        return [entry_ctor(item, lang) for item in _call_backend(fn, arg, lang)]
 
     result = []
     for name in chain:
@@ -307,7 +312,7 @@ def _chain_walk_traced(lang: str, backend: str | None, method_name: str, arg, en
         if fn is None:
             continue
         key = f"{lang}:{name}"
-        result.extend(entry_ctor(item, key) for item in fn(arg))
+        result.extend(entry_ctor(item, key) for item in _call_backend(fn, arg, lang))
     return result
 
 
@@ -343,7 +348,7 @@ def list_lemmas(pos: str, language: str | None = None, backend: str | None = Non
     fn = getattr(b, "list_lemmas", None)
     if fn is None:
         return []
-    return fn(pos)
+    return _call_backend(fn, pos, lang)
 
 
 def analyze_traced(
@@ -382,7 +387,7 @@ def analyze(form: str, language: str | None = None, backend: str | None = None) 
     fn = getattr(b, "analyze", None)
     if fn is None:
         return []
-    return fn(form)
+    return _call_backend(fn, form, lang)
 
 
 def _resolved_backend_slot_templates(

@@ -1,13 +1,13 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = [
-#     "eee-project @ git+https://codeberg.org/EEE-project/eee.git",
+#     "eee-project @ git+https://codeberg.org/EEE-project/eee-project.git",
 #     "unimorph-backend-eee @ git+https://codeberg.org/EEE-project/unimorph-backend-eee.git",
 #     "ancient-greek-backend-eee @ git+https://codeberg.org/EEE-project/ancient-greek-backend-eee.git",
 # ]
 #
 # [tool.uv.sources]
-# eee-project = { git = "https://codeberg.org/EEE-project/eee.git" }
+# eee-project = { git = "https://codeberg.org/EEE-project/eee-project.git" }
 # unimorph-backend-eee = { git = "https://codeberg.org/EEE-project/unimorph-backend-eee.git" }
 # ancient-greek-backend-eee = { git = "https://codeberg.org/EEE-project/ancient-greek-backend-eee.git" }
 # ///
@@ -29,7 +29,7 @@ from ancient_greek_backend_eee import AncientGreekBackend
 from unimorph_backend_eee import UniMorphBackend
 
 eee.register_backend("grc", AncientGreekBackend(), backend="ancient-greek")
-eee.register_backend("grc", UniMorphBackend(), backend="unimorph")
+eee.register_backend("grc", UniMorphBackend(language="grc"), backend="unimorph")
 eee.set_chain("grc", ["ancient-greek", "unimorph"])
 
 SLOTS = [
