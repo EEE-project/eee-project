@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.32.0 - 2026-12-25
+
+- Changed: the mark buttons of the Greek input forms (`diacritics_text`, `make_paradigm_form` and the drills that use them) are off until the user presses the new «Diacritics buttons» switch. The browser keeps the choice, and one switch reaches every form on the page.
+- Added: `lang` on `diacritics_text`, `make_paradigm_form` and `make_item_drill_rows`: the language of the switch text. The drill widgets pass their own `lang`.
+- Fixed: in a dark theme, the text of the mark buttons and the field labels of these forms can be read.
+- Fixed: `make_item_drill_rows(use_diacritics=True)` showed the Ancient Greek marks with a Modern Greek config.
+- Fixed: the Ancient Greek verb drill asks the right forms. `imperfect` and `aorist` gave no forms (`KeyError: 'Past'`), and `perfect` asked the pluperfect.
+- Checked: 1954 tests pass, 10 of them new. With Playwright, the 193 integration tests pass, 94 of them browser tests (4 new). `make check` passes.
+
 ## 1.31.0 - 2026-12-10
 
 - Fixed: the gaps between the controls of 4 demo pages now apply. `mo.hstack(gap=)` takes a number in rem; the demos passed a string.

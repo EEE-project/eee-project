@@ -943,6 +943,16 @@ answer = gu.diacritics_text(placeholder="γράψε τη λέξη", label="Απ�
 answer.label = "Δεύτερη προσπάθεια:"
 ```
 
+The mark buttons are off until the user presses the **Diacritics buttons** switch
+(1.32.0+). The browser keeps the choice (`localStorage`, key `eee_dia_buttons`),
+and one switch reaches every form on the page. `lang` picks the text of the
+switch (`ru`/`en`/`el`, English without it); `word_write_question`,
+`word_drill_widgets` and `paradigm_drill_widgets` pass their own `lang`:
+
+```python
+answer = gu.diacritics_text(placeholder="γράψε τη λέξη", lang="ru")  # switch: «Кнопки диакритики»
+```
+
 ### Drill exercises
 
 For custom exercise types — multiple fields per item, non-standard slots —
@@ -955,9 +965,11 @@ inputs_2d, rows = gu.make_item_drill_rows(
     ["field_a", "field_b"],        # keys to test per item
     meaning_key="meaning",          # key for the row prompt label (default: "meaning")
     placeholders=["sg…", "pl…"],   # hint text per field; shorter lists are extended with "…"
+    use_diacritics=True,            # each field gets the diacritics bar, with the marks of the config
+    lang="ru",                      # the text of the bar's switch
 )
 # rows is a list of mo.hstack widgets — splice into mo.vstack alongside buttons
-# inputs_2d[i][j] is the mo.ui.text for item i, field j
+# inputs_2d[i][j] is the input of item i, field j (mo.ui.text without use_diacritics); .value is its text
 ```
 
 ```python
@@ -2120,6 +2132,13 @@ Pass `polytonic=False` (or better, `polytonic=config.polytonic` — this is
 exactly what `paradigm_drill_widgets` does automatically) to limit the
 diacritics bar to acute accent + diaeresis for Modern Greek content, instead
 of the full polytonic mark set (default `True`, unchanged behavior).
+
+As in `diacritics_text`, the mark buttons are off until the user presses the
+**Diacritics buttons** switch (1.32.0+); `lang` picks the text of the switch:
+
+```python
+form = make_paradigm_form(mo, ["1 sg:", "2 sg:"], polytonic=False, lang="ru")
+```
 
 The typed text reaches `.widget.values` 300 ms after the last key and, since
 1.29.0, also at once when a field loses focus. So a button clicked right after

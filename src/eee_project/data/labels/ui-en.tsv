@@ -39,6 +39,7 @@ quiz_right_mark	✓ Correct!
 quiz_wrong_mark	✗ No. Correct form:
 quiz_incorrect_label	✗ Incorrect. Correct answer:
 write_placeholder	Greek word…
+dia_toggle_label	Diacritics buttons
 nav_next_label	Next
 nav_again_label	Again
 nav_prev_label	Prev

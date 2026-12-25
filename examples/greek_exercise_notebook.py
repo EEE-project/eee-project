@@ -249,8 +249,8 @@ def _(mo):
     ## Exercise 4 · Write the Word
 
     Type the Ancient Greek word from memory. The polytonic diacritics bar appears
-    above the input — click a diacritic then type the vowel. Press **Enter** or
-    click **Check** to see feedback.
+    above the input — press **Diacritics buttons**, click a diacritic, then type
+    the vowel. Press **Enter** or click **Check** to see feedback.
 
     The **part-of-speech switcher** below picks which vocabulary you're writing —
     verbs, nouns (type the article too: *ὁ λόγος*), adjectives, or derived

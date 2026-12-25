@@ -409,7 +409,7 @@ _BAR_CSS_TMPL = """\
 EEE_BAR{display:flex;flex-wrap:wrap;gap:5px;EEE_MARGIN;align-items:center}
 EEE_BAR .dia-lbl{font-size:12px;color:#555;margin-right:4px;font-family:sans-serif}
 EEE_BAR button{min-width:52px;min-height:50px;padding:2px 8px;border:1px solid #bbb;
-  border-radius:8px;background:#fafafa;cursor:pointer;line-height:1.1;
+  border-radius:8px;background:#fafafa;color:#1d1d1b;cursor:pointer;line-height:1.1;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent;
   font-family:'GFS Didot','New Athena Unicode','Noto Serif',serif}
@@ -420,6 +420,8 @@ EEE_BAR .dia-sub{font-size:9px;color:#555;font-family:sans-serif;margin-top:1px}
 EEE_BAR .dia-clr{background:#fff5f5;border-color:#ffcdd2;font-family:sans-serif}
 EEE_BAR .dia-clr .dia-ch{font-size:18px}
 EEE_BAR .dia-clr:active{background:#ffcdd2}
+EEE_BAR button.dia-tgl{min-height:32px;padding:4px 10px;font-size:13px;font-family:sans-serif}
+@supports (color:light-dark(#000,#fff)){EEE_BAR .dia-lbl{color:light-dark(#555,#bbb)}}
 """
 
 

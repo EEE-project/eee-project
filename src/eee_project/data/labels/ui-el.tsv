@@ -39,6 +39,7 @@ quiz_right_mark	✓ Σωστό!
 quiz_wrong_mark	✗ Όχι. Σωστή μορφή:
 quiz_incorrect_label	✗ Λάθος. Σωστή απάντηση:
 write_placeholder	ελληνική λέξη…
+dia_toggle_label	Κουμπιά διακριτικών
 nav_next_label	Επόμενο
 nav_again_label	Ξανά
 nav_prev_label	Προηγούμενο

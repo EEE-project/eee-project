@@ -39,6 +39,7 @@ quiz_right_mark	✓ Верно!
 quiz_wrong_mark	✗ Нет. Правильно:
 quiz_incorrect_label	✗ Неверно. Правильно:
 write_placeholder	греческое слово…
+dia_toggle_label	Кнопки диакритики
 nav_next_label	Следующий
 nav_again_label	Пройти снова
 nav_prev_label	Предыдущий

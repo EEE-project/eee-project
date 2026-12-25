@@ -1092,6 +1092,37 @@ function makeClearButton() {
   return btn;
 }
 
+// The mark buttons are off until the user switches them on; the browser keeps the choice, for every form.
+const DIA_KEY = 'eee_dia_buttons';
+function makeMarkSwitch(model, bar, activeMarks, refocus) {
+  const tgl = document.createElement('button');
+  tgl.className = 'dia-tgl';
+  const marks = document.createElement('span');
+  marks.className = 'dia-marks';
+  tgl.textContent = model.get('toggle_label');
+  let on = false;
+  try { on = localStorage.getItem(DIA_KEY) === 'on'; } catch {}  // blocked storage: off
+  const show = value => {
+    on = value;
+    marks.style.display = on ? 'contents' : 'none';  // contents: the buttons stay items of the bar's row
+    tgl.classList.toggle('dia-active', on);
+    tgl.setAttribute('aria-pressed', String(on));
+    if (!on) clearAllMarks(activeMarks);
+  };
+  show(on);
+  const onSwitch = e => show(e.detail);
+  window.addEventListener(DIA_KEY, onSwitch);
+  tgl.addEventListener('mousedown', e => e.preventDefault());
+  tgl.addEventListener('click', () => {
+    const next = !on;
+    try { localStorage.setItem(DIA_KEY, next ? 'on' : 'off'); } catch {}
+    window.dispatchEvent(new CustomEvent(DIA_KEY, {detail: next}));
+    refocus();
+  });
+  bar.append(tgl, marks);
+  return {marks, release: () => window.removeEventListener(DIA_KEY, onSwitch)};
+}
+
 // Toggles `cat`'s mark: clears it if `dia` is already the active mark for
 // that category, otherwise clears whatever EXCL[cat] conflicts with it and
 // activates this one. Pure activeMarks/DOM-class mutation -- doesn't touch
@@ -1156,6 +1187,7 @@ function render({ model, el }) {
   syncPlaceholder();
   model.on('change:placeholder', syncPlaceholder);
 
+  const sw = makeMarkSwitch(model, bar, activeMarks, () => inp.focus());
   const MARKS = model.get('polytonic') ? ALL_MARKS : MONOTONIC_MARKS;
   for (const {ch, dia, label, cat} of MARKS) {
     const btn = makeMarkButton(ch, label);
@@ -1163,7 +1195,7 @@ function render({ model, el }) {
       toggleMark(activeMarks, cat, dia, btn);
       inp.focus();
     });
-    bar.appendChild(btn);
+    sw.marks.appendChild(btn);
   }
 
   const clr = makeClearButton();
@@ -1178,7 +1210,7 @@ function render({ model, el }) {
     }
     inp.focus();
   });
-  bar.appendChild(clr);
+  sw.marks.appendChild(clr);
 
   inp.addEventListener('beforeinput', e => {
     biSnapshot = null;
@@ -1243,6 +1275,7 @@ function render({ model, el }) {
 
   el.appendChild(bar);
   el.appendChild(form);
+  return sw.release;
 }
 export default { render };
 """
@@ -1257,6 +1290,7 @@ if _ANYWIDGET_OK:
         polytonic = _traitlets.Bool(True).tag(sync=True)
         placeholder = _traitlets.Unicode("").tag(sync=True)
         label = _traitlets.Unicode("").tag(sync=True)
+        toggle_label = _traitlets.Unicode("").tag(sync=True)
 
 
 class _DiacriticsElement:
@@ -1300,13 +1334,15 @@ class _DiacriticsElement:
 
 
 def diacritics_text(mo, *, placeholder: str = "", label: str = "", value: str = "",
-                     polytonic: bool = True) -> Any:
+                     polytonic: bool = True, lang: "str | None" = None) -> Any:
     """Combined diacritics bar + text input widget.
 
     Returns an element whose ``.value`` is the typed text as a plain string
     (drop-in for ``mo.ui.text().value``); assigning its ``.label`` or
     ``.placeholder`` updates the rendered widget in place.
     Buttons stay highlighted until pressed again (persistent diacritic mode).
+    The mark buttons are off until the user switches them on with the «Diacritics buttons» switch; the browser
+    keeps that choice. ``lang`` (``ru``/``en``/``el``) picks the text of the switch, English without it.
     ``polytonic`` (default ``True``, matching this function's original
     Ancient-Greek-only behavior): ``False`` shows only the acute accent and
     diaeresis (Modern Greek's monotonic orthography) instead of the full
@@ -1322,6 +1358,7 @@ def diacritics_text(mo, *, placeholder: str = "", label: str = "", value: str = 
                           value=value)
     inst = _DiacriticsTextWidget()
     inst.polytonic = polytonic
+    inst.toggle_label = _ui_label("dia_toggle_label", lang)
     inst.placeholder = placeholder
     inst.label = label
     if value:
@@ -1334,6 +1371,7 @@ def diacritics_text(mo, *, placeholder: str = "", label: str = "", value: str = 
 _PARA_CSS = _bar_css(".eee-para-bar", "margin:6px 0 8px") + """\
 .eee-para-row{display:flex;align-items:center;gap:10px;margin:3px 0}
 .eee-para-lbl{min-width:58px;font-size:13px;color:#444;font-family:sans-serif;text-align:right}
+@supports (color:light-dark(#000,#fff)){.eee-para-lbl{color:light-dark(#444,#ccc)}}
 .eee-para-inp{flex:1;min-width:0;padding:5px 8px;font-size:15px;border:1px solid #ccc;border-radius:4px;
   font-family:'GFS Didot','New Athena Unicode','Noto Serif',serif}
 .eee-para-inp:focus{outline:none;border-color:#003d82;box-shadow:0 0 0 2px rgba(0,61,130,0.15)}
@@ -1395,13 +1433,14 @@ function render({model,el}){
   const bar=document.createElement('div');
   bar.className='eee-para-bar';
 
+  const sw=makeMarkSwitch(model,bar,activeMarks,()=>focusedInp&&focusedInp.focus());
   for(const{ch,dia,label,cat}of MARKS){
     const btn=makeMarkButton(ch,label);
     btn.addEventListener('click',()=>{
       toggleMark(activeMarks,cat,dia,btn);
       if(focusedInp)focusedInp.focus();
     });
-    bar.appendChild(btn);
+    sw.marks.appendChild(btn);
   }
 
   const clrBtn=makeClearButton();
@@ -1414,7 +1453,7 @@ function render({model,el}){
     if(newPos!==null){showNote(inputs.indexOf(inp),null);updateValues();inp.setSelectionRange(newPos,newPos);}
     inp.focus();
   });
-  bar.appendChild(clrBtn);
+  sw.marks.appendChild(clrBtn);
   el.appendChild(bar);
 
   const inputs=[];
@@ -1595,6 +1634,7 @@ function render({model,el}){
     // exists only to release the lock, there's nowhere to move focus to.
     if(advance_to!=null&&advance_to<inputs.length){focusAndSelect(inputs[advance_to]);}
   });
+  return sw.release;
 }
 export default{render};
 """
@@ -1609,9 +1649,10 @@ if _ANYWIDGET_OK:
         submit_request = _traitlets.Dict().tag(sync=True)
         focus_request = _traitlets.Dict().tag(sync=True)
         polytonic = _traitlets.Bool(True).tag(sync=True)
+        toggle_label = _traitlets.Unicode("").tag(sync=True)
 
 
-def make_paradigm_form(mo, labels, values=None, polytonic=True):
+def make_paradigm_form(mo, labels, values=None, polytonic=True, lang: "str | None" = None):
     """Multi-input paradigm drill form with a shared diacritics bar.
 
     Returns a ``mo.ui.anywidget`` whose ``.widget.values`` is a list of strings
@@ -1629,6 +1670,9 @@ def make_paradigm_form(mo, labels, values=None, polytonic=True):
     iota subscript were dropped in the 1982 reform, so offering them for
     Modern Greek content is confusing, not just unnecessary. Pass
     ``config.polytonic`` (from :class:`GreekConfig`) rather than hardcoding.
+
+    The mark buttons are off until the user switches them on with the «Diacritics buttons» switch; the browser
+    keeps that choice. ``lang`` (``ru``/``en``/``el``) picks the text of the switch, English without it.
 
     Typed text reaches ``.widget.values`` 300 ms after the last key, and at
     once when a field loses focus: a click on a button right after typing
@@ -1676,6 +1720,7 @@ def make_paradigm_form(mo, labels, values=None, polytonic=True):
     w.labels = list(labels)
     w.values = list(values) if values is not None else [""] * len(labels)
     w.polytonic = polytonic
+    w.toggle_label = _ui_label("dia_toggle_label", lang)
     return mo.ui.anywidget(w)
 
 
@@ -2218,9 +2263,9 @@ _MG_DEFECTIVE_FALLBACK = {
 }
 _AG_TENSE_FEATS = {
     'present':   {'VerbForm': 'Fin', 'Tense': 'Pres', 'Mood': 'Ind'},
-    'imperfect': {'VerbForm': 'Fin', 'Tense': 'Past', 'Aspect': 'Imp',  'Mood': 'Ind'},
-    'aorist':    {'VerbForm': 'Fin', 'Tense': 'Past', 'Aspect': 'Perf', 'Mood': 'Ind'},
-    'perfect':   {'VerbForm': 'Fin', 'Tense': 'Pqp',  'Aspect': 'Perf', 'Mood': 'Ind'},
+    'imperfect': {'VerbForm': 'Fin', 'Tense': 'Imp',  'Mood': 'Ind'},
+    'aorist':    {'VerbForm': 'Fin', 'Tense': 'Aor',  'Mood': 'Ind'},
+    'perfect':   {'VerbForm': 'Fin', 'Tense': 'Perf', 'Mood': 'Ind'},
     'future':    {'VerbForm': 'Fin', 'Tense': 'Fut',  'Mood': 'Ind'},
 }
 
@@ -3531,6 +3576,7 @@ class GreekUtils:
         meaning_key: str = "meaning",
         placeholders: "list[str] | None" = None,
         use_diacritics: bool = False,
+        lang: "str | None" = None,
     ) -> "tuple[list[list], list]":
         """Create text inputs for a multi-row slot drill.
 
@@ -3540,6 +3586,8 @@ class GreekUtils:
                          answers (one text input per field).
             meaning_key: Key in each item dict used as the row prompt label.
             placeholders: Optional placeholder strings, one per field.
+            use_diacritics: Give each field the diacritics bar, with the mark set of the config.
+            lang: ``ru``/``en``/``el``: the text of the bar's «Diacritics buttons» switch.
 
         Returns ``(inputs_2d, rows)`` where ``inputs_2d[i][j]`` is the
         ``mo.ui.text`` for item *i* field *j*, and ``rows`` is a list of
@@ -3558,7 +3606,7 @@ class GreekUtils:
         phs = ((placeholders or []) + ["…"] * len(fields))[:len(fields)]
         def _input(ph):
             if use_diacritics:
-                return diacritics_text(mo, placeholder=ph)
+                return self.diacritics_text(placeholder=ph, lang=lang)
             return mo.ui.text(placeholder=ph)
         inputs_2d = [
             [_input(phs[j]) for j in range(len(fields))]
@@ -4298,7 +4346,7 @@ class GreekUtils:
             # only a new language carries the typed text over; Check reads it at once, so it goes into the new form here
             if old is not None and keep["word"] == word and keep["lang"] != lang and len(old.labels) == len(labels):
                 values = list(old.values)
-        form = make_paradigm_form(self._mo, labels, values=values, polytonic=self._cfg.polytonic)
+        form = make_paradigm_form(self._mo, labels, values=values, polytonic=self._cfg.polytonic, lang=lang)
         if keep is not None:
             keep.update(form=form.widget, word=word, lang=lang)
         prev_btn = self._mo.ui.button(label=prev_label, on_click=_INC, disabled=history_len == 0)
@@ -5065,7 +5113,7 @@ class GreekUtils:
         if label is None:
             label = self.ui_label('check_label', lang)
         _ans = (restore_entry.get("answer") or "") if restore_entry else ""
-        write_input = self.diacritics_text(placeholder=placeholder, value=_ans)
+        write_input = self.diacritics_text(placeholder=placeholder, value=_ans, lang=lang)
         dia = write_input._ui
         check_btn = mo.ui.button(label=label, on_click=_INC)
         _done = self.word_drill_done(cv, remaining)
@@ -6791,13 +6839,10 @@ class GreekUtils:
         mo = self._mo
         if word is None:
             mo.stop(True, mo.md(""))
-        return diacritics_text(
-            mo, placeholder=self.ui_label('write_placeholder', lang),
-            polytonic=self._cfg.polytonic,
-        )
+        return self.diacritics_text(placeholder=self.ui_label('write_placeholder', lang), lang=lang)
 
     def diacritics_text(self, *, placeholder: str = "", label: str = "", value: str = "",
-                         polytonic: "bool | None" = None) -> Any:
+                         polytonic: "bool | None" = None, lang: "str | None" = None) -> Any:
         """Combined diacritics bar + text input; wraps :func:`diacritics_text`.
 
         ``polytonic`` defaults to ``self._cfg.polytonic`` (from
@@ -6807,6 +6852,6 @@ class GreekUtils:
         if polytonic is None:
             polytonic = self._cfg.polytonic
         return diacritics_text(self._mo, placeholder=placeholder, label=label, value=value,
-                                polytonic=polytonic)
+                                polytonic=polytonic, lang=lang)
 
 

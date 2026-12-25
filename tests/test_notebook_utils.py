@@ -28,6 +28,7 @@ from eee_project.notebook_utils import (
     language_picker,
     ConfigStore,
     make_paradigm_form,
+    diacritics_text,
     interactive_text,
     _InteractiveTextWidget,
     _load_ui_labels,
@@ -7907,6 +7908,34 @@ class TestGreekUtilsDiacriticsTextMethod:
         with patch("eee_project.notebook_utils.diacritics_text", return_value="widget") as mock_fn:
             gu_form.diacritics_text(polytonic=True)
         assert mock_fn.call_args.kwargs["polytonic"] is True
+
+
+class TestDiacriticsSwitchText:
+    """The text of the «Diacritics buttons» switch follows the language of the form."""
+
+    def test_english_without_a_language(self):
+        assert diacritics_text(_FormMo())._ui.toggle_label == "Diacritics buttons"
+        assert make_paradigm_form(_FormMo(), ["a:"]).toggle_label == "Diacritics buttons"
+
+    @pytest.mark.parametrize("lang", ["ru", "el"])
+    def test_every_path_to_a_form_passes_the_language(self, gu_form, lang):
+        word = {"form": "λύω", "meaning": "loosen"}
+        rows, _ = gu_form.make_item_drill_rows([word], ["form"], use_diacritics=True, lang=lang)
+        texts = [
+            diacritics_text(_FormMo(), lang=lang)._ui.toggle_label,
+            make_paradigm_form(_FormMo(), ["a:"], lang=lang).toggle_label,
+            gu_form.diacritics_text(lang=lang)._ui.toggle_label,
+            gu_form.word_write_question(word, lang)._ui.toggle_label,
+            gu_form.word_drill_widgets(cv={}, remaining=[], lang=lang)[0]._ui.toggle_label,
+            gu_form.paradigm_drill_widgets(labels=["a:"], lang=lang)[0].toggle_label,
+            rows[0][0]._ui.toggle_label,
+        ]
+        assert texts == [_ui_label("dia_toggle_label", lang)] * len(texts)
+        assert texts[0] not in ("Diacritics buttons", "dia_toggle_label")
+
+    def test_item_drill_rows_use_the_mark_set_of_the_config(self, gu_form):
+        rows, _ = gu_form.make_item_drill_rows([{"form": "λύω", "meaning": "loosen"}], ["form"], use_diacritics=True)
+        assert rows[0][0]._ui.polytonic is False  # gu_form is Modern Greek
 
 
 # ────────────────────────────────────────── stanza-match quiz (5a) ──
