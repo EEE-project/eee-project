@@ -2,6 +2,8 @@
 import pytest
 
 import dataclasses
+import functools
+import inspect
 import json
 import re
 from collections import Counter
@@ -399,6 +401,16 @@ class TestUiLabel:
                 'el': 'Σχετικά με τον έλεγχο τύπων (EEE)',
             },
             'period_selector_label': {'en': 'Period', 'ru': 'Период', 'el': 'Περίοδος'},
+        }
+        for key, per_lang in expected.items():
+            for lang, text in per_lang.items():
+                assert gu.ui_label(key, lang) == text, f"{key!r}/{lang!r}"
+
+    def test_noun_article_choice_names_in_all_3_languages(self):
+        gu = GreekUtils(mo_module=_StubMo())
+        expected = {
+            'noun_mode_plain': {'en': 'no article', 'ru': 'без артикля', 'el': 'χωρίς άρθρο'},
+            'noun_mode_article': {'en': 'with article', 'ru': 'с артиклем', 'el': 'με άρθρο'},
         }
         for key, per_lang in expected.items():
             for lang, text in per_lang.items():
@@ -2231,7 +2243,7 @@ class TestWordDrillForm:
         result = self._call(gu_form, state, wi=_FakeWI("wrong answer"), check_v=1)
         assert result != "*...*"
         assert cv_b[0] == _WD_VOCAB[0]
-        assert sc_b[0] == {"correct": 0, "total": 0}
+        assert (sc_b[0]["correct"], sc_b[0]["total"]) == (0, 0)
 
     def test_check_empty_input_does_not_advance(self, gu_form):
         state = self._state(cv=_WD_VOCAB[0], rem=_WD_VOCAB[1:])
@@ -2282,7 +2294,7 @@ class TestWordDrillForm:
         result = self._call(gu_form, state, prev_v=1)
         assert result == "*...*"
         assert cv_b[0] == _WD_VOCAB[1]
-        assert sc_b[0]["total"] == 0
+        assert sc_b[0] == {"correct": 0, "total": 0}
 
     def test_prev_stores_answer_key_in_history(self, gu_form):
         # Verify history entries use "answer" key (unified with word_quiz_form).
@@ -2437,25 +2449,25 @@ class TestWordDrillForm:
 
     @pytest.mark.parametrize("typed, edited", [("wrong answer", "other text"), ("", "x")], ids=["a wrong answer", "nothing typed"])
     def test_enter_sets_checked_only_when_the_text_changed(self, gu_form, typed, edited):
-        # enter_pressed never resets and every set_checked re-runs the form (the check button is rebuilt): a set on each run froze the quiz
+        # every set_checked re-runs the form (the check button is rebuilt): only a changed text is set
         state = self._state(cv=_WD_VOCAB[0], rem=_WD_VOCAB[1:])
         chk_g, chk_s, _ = _pair(None)
         sets = []
-        for text in (typed, typed, edited, edited):
+        for text, enters in ((typed, 1), (typed, 2), (edited, 2), (edited, 3), (edited, 3)):
             wi = _FakeWI(text)
-            wi._ui.value = {"enter_pressed": 1}
+            wi._ui.value = {"enter_pressed": enters}
             self._call(gu_form, state, wi=wi, get_checked=chk_g, set_checked=lambda v: (sets.append(v), chk_s(v)))
         assert sets == [typed, edited]
 
-    def test_the_right_word_after_a_wrong_enter_moves_on_without_a_second_enter(self, gu_form):
-        # the Enter count of the field stays at 1, so the next run with the right word advances
+    def test_the_right_word_after_a_wrong_enter_waits_for_a_second_enter(self, gu_form):
+        # the Enter count of the field stays at 1: only a second Enter tries the right word
         state = self._state(cv=_WD_VOCAB[0], rem=_WD_VOCAB[1:])
         chk_g, chk_s, _ = _pair(None)
-        for text in ("wrong answer", _WD_VOCAB[0]["form"]):
+        for text, enters, shown in (("wrong answer", 1, 0), (_WD_VOCAB[0]["form"], 1, 0), (_WD_VOCAB[0]["form"], 2, 1)):
             wi = _FakeWI(text)
-            wi._ui.value = {"enter_pressed": 1}
+            wi._ui.value = {"enter_pressed": enters}
             self._call(gu_form, state, wi=wi, get_checked=chk_g, set_checked=chk_s)
-        assert state[2][0] == _WD_VOCAB[1]
+            assert state[2][0] == _WD_VOCAB[shown]
 
 
 # ────────────────────────────────────────── word_quiz_widgets ──
@@ -2543,8 +2555,37 @@ class TestWordRetryButton:
         assert not gu_form.word_retry_button(_answered(_WQ_VOCAB, [True, False])).disabled
 
 
+def _call_word_drill(gu, state, typed="", check_v=None, enter=0, retry_btn=None, prev_v=None, next_v=None, vocab=_WD_VOCAB,
+                     **checked):
+    cv_g, cv_s, _, rem_g, rem_s, _, sc_g, sc_s, _, rst_g, rst_s, hist_g, hist_s, _, fut_g, fut_s = state
+    wi = _FakeWI(typed)
+    wi._ui.value = {"enter_pressed": enter}
+    return gu.word_drill_form(
+        cv_g, cv_s, rem_g, rem_s, sc_g, sc_s, rst_g, rst_s, hist_g, hist_s, fut_g, fut_s,
+        wi, wi._ui, _FakeBtn(check_v), _FakeBtn(prev_v), _FakeBtn(next_v), vocab=vocab, lang="en",
+        retry_btn=retry_btn, **checked,
+    )
+
+
+def _call_word_quiz(gu, state, pick=None, next_v=None, prev_v=None, retry_btn=None, vocab=_WQ_VOCAB, **kwargs):
+    cv_g, cv_s, _, rem_g, rem_s, _, sc_g, sc_s, _, rst_g, rst_s, hist_g, hist_s, _, fut_g, fut_s = state
+    return gu.word_quiz_form(
+        cv_g, cv_s, rem_g, rem_s, sc_g, sc_s, rst_g, rst_s, hist_g, hist_s, fut_g, fut_s,
+        _FakeRadio(value=pick), _FakeBtn(next_v), _FakeBtn(prev_v), vocab=vocab, lang="en",
+        retry_btn=retry_btn, **kwargs,
+    )
+
+
+def test_every_exercise_form_takes_the_errors_button_and_the_title():
+    """A new exercise form must offer «Errors» and keep its heading; the lesson check finds forms by this naming."""
+    forms = [n for n in dir(GreekUtils) if not n.startswith("_") and n.endswith("_form")] + ["word_drill_display"]
+    assert len(forms) >= 9
+    lacking = {n: {"retry_btn", "title"} - set(inspect.signature(getattr(GreekUtils, n)).parameters) for n in forms}
+    assert not {n: missing for n, missing in lacking.items() if missing}
+
+
 class _ErrorsButtonCases:
-    """The same cases for both forms; a subclass sets ``_VOCAB`` and ``_call``(gu, state, retry_btn=...)."""
+    """The same cases for each form; a subclass sets ``_VOCAB`` and ``_call``(gu, state, retry_btn=...)."""
     _VOCAB: list = []
 
     def _state(self, cv=None, rem=None, hist=None):
@@ -2625,26 +2666,150 @@ class _ErrorsButtonCases:
 class TestWordDrillFormErrorsButton(_ErrorsButtonCases):
     _VOCAB = _WD_VOCAB
 
-    def _call(self, gu, state, retry_btn=None):
-        cv_g, cv_s, _, rem_g, rem_s, _, sc_g, sc_s, _, rst_g, rst_s, hist_g, hist_s, _, fut_g, fut_s = state
-        wi = _FakeWI()
-        return gu.word_drill_form(
-            cv_g, cv_s, rem_g, rem_s, sc_g, sc_s, rst_g, rst_s, hist_g, hist_s, fut_g, fut_s,
-            wi, wi._ui, _FakeBtn(None), _FakeBtn(None), _FakeBtn(None),
-            vocab=_WD_VOCAB, lang="en", retry_btn=retry_btn,
-        )
+    _call = staticmethod(_call_word_drill)
 
 
 class TestWordQuizFormErrorsButton(_ErrorsButtonCases):
     _VOCAB = _WQ_VOCAB
 
-    def _call(self, gu, state, retry_btn=None):
-        cv_g, cv_s, _, rem_g, rem_s, _, sc_g, sc_s, _, rst_g, rst_s, hist_g, hist_s, _, fut_g, fut_s = state
-        return gu.word_quiz_form(
-            cv_g, cv_s, rem_g, rem_s, sc_g, sc_s, rst_g, rst_s, hist_g, hist_s, fut_g, fut_s,
-            _FakeRadio(), _FakeBtn(None), _FakeBtn(None),
-            vocab=_WQ_VOCAB, lang="en", retry_btn=retry_btn,
-        )
+    _call = staticmethod(_call_word_quiz)
+
+
+# ────────────────────────────────────── missed words ──
+
+def _answers(state):
+    return [(h["word"]["form"], h["correct"]) for h in state[13][0]]
+
+
+class TestMissedWordsOfTheChoiceQuiz:
+    """A wrong pick fails the word of the round, also when the right one is picked before «Next»."""
+
+    _call = staticmethod(functools.partial(_call_word_quiz, retry_btn=_FakeBtn(None)))
+
+    def test_the_miss_is_stored_once(self, gu_form):
+        state = list(_form_state(cv=_WQ_VOCAB[0], rem=_WQ_VOCAB[1:2]))
+        calls, set_score = [], state[7]
+        state[7] = lambda value: (calls.append(value), set_score(value))
+        for _ in range(3):
+            self._call(gu_form, tuple(state), pick="ἀκούω")
+        assert len(calls) == 1
+
+    def test_the_next_word_starts_clean(self, gu_form):
+        state = _form_state(cv=_WQ_VOCAB[0], rem=[_WQ_VOCAB[1]])
+        self._call(gu_form, state, pick="ἀκούω")
+        self._call(gu_form, state, pick="ἀκούω", next_v=1)
+        self._call(gu_form, state, pick="ἀκούω")
+        self._call(gu_form, state, pick="ἀκούω", next_v=1)
+        assert _answers(state) == [("λέγω", False), ("ἀκούω", True)]
+
+    def test_a_new_selection_forgets_a_miss_made_before_the_first_next(self, gu_form):
+        state = _form_state(cv=_WQ_VOCAB[0], rem=[_WQ_VOCAB[1]])
+        self._call(gu_form, state, pick="ἀκούω")
+        state[4](None)
+        self._call(gu_form, state)
+        assert state[8][0] == {"correct": 0, "total": 0}
+
+
+class TestMissedWordsOfTheTypedQuiz:
+    """A wrong «Check» or Enter fails the word of the round, also when the right text is typed after it."""
+
+    _call = staticmethod(functools.partial(_call_word_drill, retry_btn=_FakeBtn(None)))
+
+    @pytest.mark.parametrize("key", ["enter", "check_v"])
+    def test_a_wrong_try_fails_the_word(self, gu_form, key):
+        state, form = _form_state(cv=_WD_VOCAB[0], rem=[]), _WD_VOCAB[0]["form"]
+        self._call(gu_form, state, "xxx", **{key: 1})
+        self._call(gu_form, state, form, **{key: 2})
+        assert _answers(state) == [(form, False)]
+
+    @pytest.mark.parametrize("key", ["enter", "check_v"])
+    def test_typing_after_a_try_on_an_empty_field_is_no_miss(self, gu_form, key):
+        state, form = _form_state(cv=_WD_VOCAB[0], rem=[]), _WD_VOCAB[0]["form"]
+        for typed, tries in (("", 1), (form[:2], 1), (form, 2)):
+            self._call(gu_form, state, typed, **{key: tries})
+        assert _answers(state) == [(form, True)]
+
+    def test_the_enter_count_of_the_next_field_starts_again(self, gu_form):
+        state = _form_state(cv=_WD_VOCAB[0], rem=[_WD_VOCAB[1]])
+        for word in _WD_VOCAB[:2]:
+            self._call(gu_form, state, "xxx", enter=1)
+            self._call(gu_form, state, word["form"], enter=2)
+        assert [ok for _, ok in _answers(state)] == [False, False]
+
+    def test_a_miss_is_of_the_entry_not_of_its_text(self, gu_form):
+        first, second = {**_WD_VOCAB[0], "meaning": "one"}, {**_WD_VOCAB[0], "meaning": "two"}
+        state = _form_state(cv=first, rem=[second])
+        for typed, clicks in (("xxx", 1), (first["form"], 2), (second["form"], 1)):
+            self._call(gu_form, state, typed, check_v=clicks)
+        assert [ok for _, ok in _answers(state)] == [False, True]
+
+    def test_without_the_errors_button_a_corrected_check_passes(self, gu_form):
+        state, form = _form_state(cv=_WD_VOCAB[0], rem=[]), _WD_VOCAB[0]["form"]
+        self._call(gu_form, state, "xxx", check_v=1, retry_btn=None)
+        self._call(gu_form, state, form, check_v=2, retry_btn=None)
+        assert _answers(state) == [(form, True)]
+
+
+class TestAnEnterOrACheckCountsOnce:
+    """The field's Enter count and the button's click count stay on every later run: only a higher one is a new try."""
+
+    @pytest.mark.parametrize("key", ["enter", "check_v"])
+    def test_the_right_text_waits_for_the_next_one(self, gu_form, key):
+        state, form = _form_state(cv=_WD_VOCAB[0], rem=[]), _WD_VOCAB[0]["form"]
+        _call_word_drill(gu_form, state, "xxx", **{key: 1})
+        shown = str(_call_word_drill(gu_form, state, form, **{key: 1}))  # typed on, no new Enter or click
+        assert _answers(state) == [] and "✓" not in shown and "✗" not in shown
+        _call_word_drill(gu_form, state, form, **{key: 2})
+        assert _answers(state) == [(form, True)]
+
+    def test_the_feedback_stays_with_the_tried_text(self, gu_form):
+        state = _form_state(cv=_WD_VOCAB[0], rem=[])
+        _call_word_drill(gu_form, state, "xxx", enter=1)
+        assert "✗" in str(_call_word_drill(gu_form, state, "xxx", enter=1))  # the run that follows the try
+        assert "✗" not in str(_call_word_drill(gu_form, state, "xxxx", enter=1))
+
+    @pytest.mark.parametrize("key", ["enter", "check_v"])
+    def test_a_widget_made_again_counts_from_zero(self, gu_form, key):
+        state, form = _form_state(cv=_WD_VOCAB[0], rem=[]), _WD_VOCAB[0]["form"]
+        _call_word_drill(gu_form, state, "xxx", **{key: 1})
+        _call_word_drill(gu_form, state)  # the same word, the widget made again (a language switch)
+        _call_word_drill(gu_form, state, form, **{key: 1})
+        assert _answers(state) == [(form, True)]
+
+    @pytest.mark.parametrize("with_checked", [False, True])  # True: as in the lessons with a "warn" «Check» button
+    def test_history_shows_the_right_text_of_a_missed_word_as_right(self, gu_form, with_checked):
+        first, second = _WD_VOCAB[0]["form"], _WD_VOCAB[1]["form"]
+        state, kwargs = _form_state(cv=_WD_VOCAB[0], rem=[_WD_VOCAB[1]]), {"retry_btn": _FakeBtn(None)}
+        if with_checked:
+            kwargs["get_checked"], kwargs["set_checked"], _ = _pair(None)
+
+        def run(typed="", **pressed):
+            return str(_call_word_drill(gu_form, state, typed, **kwargs, **pressed))
+
+        run(first, enter=1)
+        run("xxx", enter=1)
+        run(second, enter=2)  # the second word is missed, the round is done
+        run(prev_v=1)
+        shown = run(second)  # Prev: the field holds the old answer
+        assert "✓" in shown and "✗" not in shown
+        run(second, prev_v=1)
+        run(first, next_v=1)
+        shown = run(second)  # Next: forward onto the missed word again
+        assert "✓" in shown and "✗" not in shown
+
+    def test_an_edit_on_an_earlier_word_leaves_no_stored_mark(self, gu_form):
+        state = _form_state(cv=_WD_VOCAB[0], rem=[_WD_VOCAB[1]])
+        run = functools.partial(_call_word_drill, gu_form, state)
+        run(_WD_VOCAB[0]["form"], enter=1)  # right: the stored mark of this word is ✓
+        run(prev_v=1)
+        assert "✗" in str(run("xxx", enter=1))
+        shown = str(run("xxxx", enter=1))  # one letter more, no new Enter
+        assert "✓" not in shown and "✗" not in shown
+
+    def test_an_enter_while_browsing_back_only_shows_its_feedback(self, gu_form):
+        state = _form_state(cv=_WD_VOCAB[0], rem=[], fut=[{"word": _WD_VOCAB[1], "answer": None, "correct": None}])
+        shown = str(_call_word_drill(gu_form, state, "xxx", enter=1, retry_btn=_FakeBtn(None)))
+        assert "✗" in shown and _answers(state) == [] and "missed" not in state[6]()
 
 
 # ────────────────────────────────────────── word_quiz_form ──
@@ -3990,6 +4155,10 @@ class _ParadigmDrillFormBase:
         result = self._call(gu, self._state(words=[]), None, _pdform([]), None, vocab=[], lang="en")
         assert result == "The list is empty."  # not the "every word drilled" screen
 
+    def test_an_empty_list_keeps_the_title(self, gu):
+        result = self._call(gu, self._state(words=[]), None, _pdform([]), None, vocab=[], lang="en", title="## T")
+        assert result[0] == "## T"
+
 
 class TestVerbParadigmDrillForm(_ParadigmDrillFormBase):
     _VOCAB = [{"form": "λύω", "meaning": "I loose"}, {"form": "ἄγω", "meaning": "I lead"}]
@@ -4009,6 +4178,10 @@ class TestVerbParadigmDrillForm(_ParadigmDrillFormBase):
         state = self._state(words=[])
         result = self._call(gu, state, None, _pdform([]), self._meta())
         assert "callout" in str(result)
+
+    def test_the_done_screen_keeps_the_title(self, gu):
+        result = self._call(gu, self._state(words=[]), None, _pdform([]), self._meta(), title="## T")
+        assert result[0] == "## T"
 
     def test_restart_click_resets_state(self, gu):
         state = self._state(
@@ -4217,7 +4390,7 @@ class TestVerbParadigmDrillForm(_ParadigmDrillFormBase):
                       get_retry_cnt=get_retry_cnt, set_retry_cnt=set_retry_cnt)
         assert errors_box[0] == {"λύω": 2}
 
-    def test_progress_line_shows_error_total_mid_session(self, gu):
+    def test_progress_line_counts_failed_words_not_failed_tries(self, gu):
         cv = self._VOCAB[0]
         state = self._state()
         get_errors, set_errors, _ = _pair({"λύω": 2, "ἄγω": 1})
@@ -4226,7 +4399,7 @@ class TestVerbParadigmDrillForm(_ParadigmDrillFormBase):
             result = self._call(gu, state, cv, _pdform(["asd"] * 6), self._meta(),
                                 get_errors=get_errors, set_errors=set_errors,
                                 get_retry_cnt=get_retry_cnt, set_retry_cnt=set_retry_cnt)
-        assert "❌ 3" in result[0]
+        assert "· ❌ 2" in result[0]  # 2 words with 3 wrong tries
 
     def test_progress_line_omits_error_count_when_none_recorded(self, gu):
         cv = self._VOCAB[0]
@@ -7754,14 +7927,15 @@ class TestLoadVocabTable:
         df = gu_marimo.load_vocab_table("nouns.tsv", nb_dir=tmp_path, ru_variant=True, language="ru")
         assert list(df["Word"]) == ["λύω"]
 
-    def test_ru_variant_not_requested_over_network_when_base_file_is_local(self, gu_marimo, tmp_path):
+    @pytest.mark.parametrize("language", ["en", "ru"])
+    def test_ru_variant_not_requested_over_network_when_base_file_is_local(self, gu_marimo, tmp_path, language):
         # A page or checkout that already holds the base file holds every file of the lesson (the WASM export
         # embeds them), so a variant that is not local does not exist: asking the network for it only produced a
         # 404 on every page start.
         (tmp_path / "nouns.tsv").write_text("Word\tTranslation\nλύω\tloosen\n", encoding="utf-8")
         with patch("urllib.request.urlopen") as mock_urlopen:
             df = gu_marimo.load_vocab_table(
-                "nouns.tsv", nb_dir=tmp_path, remote_base="https://example.com", ru_variant=True, language="ru",
+                "nouns.tsv", nb_dir=tmp_path, remote_base="https://example.com", ru_variant=True, language=language,
             )
         mock_urlopen.assert_not_called()
         assert list(df["Word"]) == ["λύω"]
@@ -7791,6 +7965,48 @@ class TestLoadVocabTable:
             )
         assert len(seen) == 1 and seen[0].endswith("/nouns_ru.tsv")
         assert list(df["Word"]) == ["слово"]
+
+    @staticmethod
+    def _page(tmp_path, gu, remote, *languages):
+        """Load ``nouns.tsv`` once per language into an empty lesson folder; -> the words and the files asked for."""
+        asked = []
+
+        def fake_urlopen(url, timeout=None):
+            asked.append(url.rsplit("/", 1)[1])
+            if asked[-1] not in remote:
+                raise OSError("404")
+            return _make_resp(f"Word\tTranslation\n{remote[asked[-1]]}\tx\n".encode("utf-8"))
+
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            words = [list(gu.load_vocab_table("nouns.tsv", nb_dir=tmp_path, remote_base="https://example.com",
+                                              ru_variant=True, language=language)["Word"]) for language in languages]
+        return words, asked
+
+    def test_russian_after_english_from_an_empty_folder(self, gu_marimo, tmp_path):
+        remote = {"nouns.tsv": "word", "nouns_ru.tsv": "слово"}
+        words, asked = self._page(tmp_path, gu_marimo, remote, "en", "ru")
+        assert words == [["word"], ["слово"]] and asked == ["nouns_ru.tsv", "nouns.tsv"]
+
+    def test_english_after_russian_asks_for_the_russian_list_once(self, gu_marimo, tmp_path):
+        remote = {"nouns.tsv": "word", "nouns_ru.tsv": "слово"}
+        words, asked = self._page(tmp_path, gu_marimo, remote, "ru", "en")
+        assert words == [["слово"], ["word"]] and asked == ["nouns_ru.tsv", "nouns.tsv"]
+
+    def test_a_list_without_a_russian_file_is_silent_in_english(self, gu_marimo, tmp_path, capsys):
+        words, asked = self._page(tmp_path, gu_marimo, {"nouns.tsv": "word"}, "en", "ru")
+        assert words == [["word"], ["word"]] and asked == ["nouns_ru.tsv", "nouns.tsv"]
+        assert capsys.readouterr().out == ""
+
+    def test_the_file_name_is_quoted_in_the_url(self, gu_marimo, tmp_path):
+        seen = []
+
+        def fake_urlopen(url, timeout=None):
+            seen.append(url)
+            return _make_resp(b"x")
+
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            gu_marimo.ensure_file("word list.tsv", nb_dir=tmp_path, remote_base="https://example.com/")
+        assert seen == ["https://example.com/word%20list.tsv"]
 
     def test_file_upload_overrides_bundled_file(self, tmp_path):
         # load_data (called on the upload path) needs pd_module set, unlike
@@ -9474,3 +9690,237 @@ class TestVerbCheckLines:
         # an unknown tense gives the same line for each field: it stays below the form, once
         full = lambda cap: (False, "unknown tense: x")
         assert GreekUtils._field_note(lambda live: live, full, ["a", "b"], 0) == []
+
+
+# ────────────────────────────────────────── a hyphen inside a Greek word ──
+
+_HY_VERBS = {"κατα-δύνω": "καταδῡν", "κατα-τρίβω": "κατατριβ", "παρ-έχω": "παρεχ"}  # textbook spelling -> present stem
+_HY_PRESENT = {"VerbForm": "Fin", "Tense": "Pres", "Voice": "Act", "Mood": "Ind"}
+
+
+class _HyphenEngine:
+    """An eee module that knows only the lemmas it is given; like the modern engine, it raises on another hyphenated one."""
+
+    def __init__(self, forms):
+        self.forms, self.asked = forms, []
+
+    def inflect(self, lemma, features, pos, **_kw):
+        self.asked.append(lemma)
+        if isinstance(self.forms.get(lemma), Exception):
+            raise self.forms[lemma]
+        if lemma not in self.forms and "-" in lemma:
+            raise ValueError("not a legal word")
+        return self.forms.get(lemma, set())
+
+    def inflect_slot(self, lemma, slot, pos, **kw):
+        return self.inflect(lemma, slot.features, pos, **kw)
+
+    def get_slot_templates(self, *_args, **_kw):
+        return [_eee.SlotTemplate(tag_type="ag-paradigm", label="", features=None)]
+
+
+class TestHyphenInAGreekWord:
+    """A textbook writes κατα-δύνω to show the parts of a word; the ancient engine has no form for it with the hyphen."""
+
+    @pytest.fixture
+    def gu(self, tmp_path):
+        import ancient_greek_backend_eee as agb
+        lexicon = tmp_path / "verbs.yaml"
+        lexicon.write_text("".join(f"{word.replace('-', '')}:\n    stems:\n        1-: {stem}\n"
+                                   for word, stem in _HY_VERBS.items()), encoding="utf-8")
+        backend = agb.AncientGreekBackend(lexicons=["pratt", "ltrg", str(lexicon)])
+        _eee.setup_ancient_greek(backend)
+        return GreekUtils(backend, _FormMo(), _pd, config=ANCIENT_GREEK, eee_module=_eee)
+
+    def test_the_drill_takes_the_six_present_forms(self, gu):
+        from eee_project.notebook_utils import _NUM, _PERSON
+        for word in _HY_VERBS:
+            plain = word.replace("-", "")
+            for index, (number, person) in enumerate(gu._cfg.verb_slots):
+                features = {**_HY_PRESENT, "Person": _PERSON[person], "Number": _NUM[number]}
+                form = min(_eee.inflect(plain, features, "verb", language="grc"))
+                assert gu.check_verb_slot(word, "present", index, form) is True, (word, index, form)
+            assert gu.check_verb_slot(word, "present", 0, plain + "ν") is False
+
+    def test_a_typed_hyphen_does_not_matter(self, gu):
+        second = gu._cfg.verb_slots.index(("sg", "sec"))
+        assert gu.check_verb_slot("κατα-δύνω", "present", second, "καταδύνεις") is True
+        assert gu.check_verb_slot("κατα-δύνω", "present", second, "κατα-δύνεις") is True
+
+    def test_load_slot_drill_keeps_the_hyphen_and_fills_the_forms(self, gu, tmp_path):
+        path = tmp_path / "verbs.tsv"
+        path.write_text("Word\tTranslation\nκατα-δύνω\tto set\n", encoding="utf-8")
+        rows = gu.load_slot_drill(path, {"verb": None, "2sg": {**_HY_PRESENT, "Person": "2", "Number": "Sing"}}, pos="verb")
+        assert rows == [{"meaning": "to set", "verb": "κατα-δύνω", "2sg": "καταδύνεις"}]
+
+    def test_only_a_hyphen_between_greek_letters_is_ignored(self, gu):
+        import unicodedata
+        assert gu._ci("ἀπέραντος, -ον", {"ἀ-πέραντος, -ον"}) is True
+        assert gu._ci(unicodedata.normalize("NFD", "ἀ-πέραντος"), {"ἀπέραντος"}) is True
+        assert gu._ci("καταδύουσιν", {"κατα-δύουσι(ν)"}) is True
+        assert gu._ci("κατα δύνω", {"κατα-δύνω"}) is True              # a space passed before and still does
+        assert gu._ci("κατα-δύνω", {"κατα δύνω"}) is True              # and so does a hyphen typed for a space
+        assert gu._ci("καταδυνω", {"κατα-δύνω"}) is False             # accents still count
+        assert gu._ci("wellknown", {"well-known"}) is False
+
+    def test_the_written_word_counts_without_its_hyphen(self, gu):
+        state = _form_state(cv={"form": "κατα-δύνω", "meaning": "to set"}, rem=list(_WD_VOCAB))
+        score = state[8]
+        _call_word_drill(gu, state, typed="καταδύνω", check_v=1)
+        assert score[0] == {"correct": 1, "total": 1}
+
+    def test_a_hyphenated_word_the_engine_has_keeps_its_hyphen(self):
+        engine = _HyphenEngine({"λέξη-κλειδί": {"λέξη-κλειδιού"}})
+        gu = GreekUtils(_StubBackend(), _StubMo(), config=MODERN_GREEK, eee_module=engine)
+        assert gu._noun_forms("λέξη-κλειδί", "sg", "gen") == {"λέξη-κλειδιού"}
+        assert engine.asked == ["λέξη-κλειδί"]
+
+    def test_a_word_the_engine_rejects_with_a_hyphen_is_asked_without_it(self):
+        engine = _HyphenEngine({"καταλαβαίνω": {"καταλαβαίνεις"}})
+        gu = GreekUtils(_StubBackend(), _StubMo(), config=MODERN_GREEK, eee_module=engine)
+        assert gu._verb_forms("κατα-λαβαίνω", "present", "sec", "sg") == {"καταλαβαίνεις"}
+        assert engine.asked == ["κατα-λαβαίνω", "καταλαβαίνω"]
+
+    def test_an_error_for_a_word_without_a_hyphen_still_reaches_the_caller(self, tmp_path):
+        path = tmp_path / "verbs.tsv"
+        path.write_text("Word\tTranslation\nλύω\tto untie\n", encoding="utf-8")
+        gu = GreekUtils(_StubBackend(), _StubMo(), config=ANCIENT_GREEK, eee_module=_HyphenEngine({"λύω": RuntimeError("boom")}))
+        with pytest.raises(RuntimeError, match="boom"):
+            gu.load_slot_drill(path, {"2sg": {**_HY_PRESENT, "Person": "2", "Number": "Sing"}}, pos="verb")
+
+    def test_the_adverb_of_a_hyphenated_adjective(self):
+        gu = GreekUtils(_StubBackend(), _StubMo(), config=ANCIENT_GREEK, eee_module=_HyphenEngine({"ἄοκνος": {"ἀόκνως"}}))
+        assert gu._adv_forms("ἄ-οκνος") == {"ἀόκνως"}
+
+    def test_the_backend_path_without_an_eee_module(self):
+        forms = {"present": {"active": {"ind": {"sg": {"sec": {"καταδύνεις"}}}}}}
+        gu = GreekUtils(_StubBackend(lambda word, pos: forms if word == "καταδύνω" else {}), _StubMo(), config=ANCIENT_GREEK)
+        second = gu._cfg.verb_slots.index(("sg", "sec"))
+        assert gu.check_verb_slot("κατα-δύνω", "present", second, "καταδύνεις") is True
+
+
+# ────────────────────────────────────── the title, and «Errors» in the stanza and presence quizzes ──
+
+_SM_QUIZ = [{**stanza, "form": stanza["ref"]} for stanza in _SM_STANZAS]  # "form": what the shared cases compare
+_TP_QUIZ = [{**TestTranslationPresenceForm._ITEMS[i % 2], "form": f"item {i}"} for i in range(4)]
+
+
+def _call_stanza_match(gu, state, pick=None, next_v=None, prev_v=None, retry_btn=None, stanzas=_SM_QUIZ, **kwargs):
+    cv_g, cv_s, _, rem_g, rem_s, _, sc_g, sc_s, _, rst_g, rst_s, hist_g, hist_s, _, fut_g, fut_s = state
+    return gu.stanza_match_form(
+        cv_g, cv_s, rem_g, rem_s, sc_g, sc_s, rst_g, rst_s, hist_g, hist_s, fut_g, fut_s,
+        _FakeRadio(value=pick), _FakeBtn(next_v), _FakeBtn(prev_v),
+        stanzas=stanzas, lang="en", retry_btn=retry_btn, **kwargs,
+    )
+
+
+def _call_presence(gu, state, pick=None, next_v=None, prev_v=None, retry_btn=None, items=_TP_QUIZ, **kwargs):
+    cv_g, cv_s, _, rem_g, rem_s, _, sc_g, sc_s, _, rst_g, rst_s, hist_g, hist_s, _, fut_g, fut_s = state
+    return gu.translation_presence_form(
+        cv_g, cv_s, rem_g, rem_s, sc_g, sc_s, rst_g, rst_s, hist_g, hist_s, fut_g, fut_s,
+        _FakeRadio(value=pick), _FakeBtn(next_v), _FakeBtn(prev_v), _FakeBtn(False),
+        items=items, lang="en", retry_btn=retry_btn, **kwargs,
+    )
+
+
+def _right(gu, item):
+    """The right pick for a word, a stanza or a presence item, with English labels."""
+    if "reflected" in item:
+        return gu.ui_label(f"{item['reflected']}_label", "en")
+    if "translations" in item:
+        return gu._stanza_match_prompt_and_correct(item, "grc_to_tr")[1]
+    return item["form"]
+
+
+class TestStanzaMatchFormErrorsButton(_ErrorsButtonCases):
+    _VOCAB = _SM_QUIZ
+    _call = staticmethod(_call_stanza_match)
+
+
+class TestTranslationPresenceFormErrorsButton(_ErrorsButtonCases):
+    _VOCAB = _TP_QUIZ
+    _call = staticmethod(_call_presence)
+
+
+@pytest.mark.parametrize("call, items", [(_call_word_quiz, _WQ_VOCAB), (_call_stanza_match, _SM_QUIZ), (_call_presence, _TP_QUIZ)],
+                         ids=["word", "stanza", "presence"])
+class TestMissedItemsOfTheQuizzes:
+    """In the choice quizzes a wrong pick fails the item of the round, also when the right one follows."""
+
+    def test_wrong_then_right_is_not_passed_and_is_offered_again(self, gu_form, call, items):
+        state, button = _form_state(cv=items[0], rem=[]), _FakeBtn(None)
+        call(gu_form, state, pick="?", retry_btn=button)
+        call(gu_form, state, pick=_right(gu_form, items[0]), retry_btn=button)
+        call(gu_form, state, pick=_right(gu_form, items[0]), next_v=1, retry_btn=button)
+        assert [h["correct"] for h in state[13][0]] == [False] and state[8][0]["correct"] == 0
+        errors = _FakeBtn(None, label="errors")
+        with pytest.raises(StopIteration) as done:
+            call(gu_form, state, retry_btn=errors)
+        assert errors in _flat(done.value.args[0])
+        call(gu_form, state, retry_btn=_FakeBtn(1))
+        assert state[2][0] == items[0] and state[8][0] == {"correct": 0, "total": 0}
+
+    def test_without_the_errors_button_only_the_last_pick_counts(self, gu_form, call, items):
+        state = _form_state(cv=items[0], rem=[])
+        call(gu_form, state, pick="?")
+        call(gu_form, state, pick=_right(gu_form, items[0]), next_v=1)
+        assert [h["correct"] for h in state[13][0]] == [True]
+
+    def test_prev_and_a_right_pick_keep_the_item_failed(self, gu_form, call, items):
+        state, button = _form_state(cv=items[0], rem=[items[1]]), _FakeBtn(None)
+        call(gu_form, state, pick="?", retry_btn=button)
+        call(gu_form, state, pick=_right(gu_form, items[0]), next_v=1, retry_btn=button)
+        call(gu_form, state, prev_v=1, retry_btn=button)
+        call(gu_form, state, pick=_right(gu_form, items[0]), next_v=1, retry_btn=button)
+        assert [h["correct"] for h in state[13][0]] == [False]
+
+
+def test_a_language_change_mid_round_adds_no_miss(gu_form):
+    state = _form_state(cv=_TP_QUIZ[0], rem=[])
+    radio, _ = gu_form.translation_presence_question(_TP_QUIZ[0], "ru", initial_value="Yes")  # built again after the change
+    _call_presence(gu_form, state, pick=radio.value, retry_btn=_FakeBtn(None))
+    assert "missed" not in state[6]()
+
+
+@pytest.mark.parametrize("call, items", [(_call_stanza_match, _SM_QUIZ), (_call_presence, _TP_QUIZ)], ids=["stanza", "presence"])
+class TestTheQuestionScreenOfTheTextQuizzes:
+    def test_it_carries_the_title(self, gu_form, call, items):
+        screen = call(gu_form, _form_state(cv=items[0], rem=[items[1]]), title="## T")
+        assert screen[0].startswith("## T\n\n**1** / ")
+
+    def test_prev_shows_the_stored_answer_again(self, gu_form, call, items):
+        def feedback(screen):  # what the screen says under its choice
+            return screen[next(i for i, part in enumerate(screen) if isinstance(part, _FakeRadio)) + 1]
+
+        state = _form_state(cv=items[0], rem=[items[1]])
+        picked = feedback(call(gu_form, state, pick=_right(gu_form, items[0])))
+        call(gu_form, state, pick=_right(gu_form, items[0]), next_v=1)
+        call(gu_form, state, prev_v=1)
+        assert picked and feedback(call(gu_form, state)) == picked
+
+
+class TestTheTitleStaysWhenThereIsNoQuestion:
+    """The done screen, an empty list and «choose more translators» replace the exercise: they keep its title."""
+
+    @pytest.mark.parametrize("call", [_call_word_drill, _call_word_quiz, _call_stanza_match, _call_presence],
+                             ids=["typed", "choice", "stanza", "presence"])
+    def test_on_the_done_screen(self, gu_form, call):
+        with pytest.raises(StopIteration) as done:
+            call(gu_form, _form_state(cv=None, rem=[]), title="## T")
+        assert done.value.args[0][0] == "## T"
+
+    def test_on_an_empty_list(self, gu_form):
+        screens = [
+            _call_word_drill(gu_form, _form_state(), vocab=[], title="## T"),
+            _call_word_quiz(gu_form, _form_state(), vocab=[], title="## T"),
+            _call_stanza_match(gu_form, _form_state(), stanzas=[], title="## T"),
+            _call_presence(gu_form, _form_state(), items=[], title="## T"),
+        ]
+        assert [screen[0] for screen in screens] == ["## T"] * 4
+
+    def test_on_the_choose_translators_warnings(self, gu_form):
+        screens = [
+            _call_stanza_match(gu_form, _form_state(), valid_translators=["one"], translator_choice=True, title="## T"),
+            _call_presence(gu_form, _form_state(), valid_translators=[], title="## T"),
+        ]
+        assert [screen[0] for screen in screens] == ["## T"] * 2

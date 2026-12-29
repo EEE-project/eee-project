@@ -532,30 +532,6 @@ table = gu.vocab_table(df, initial_selection=kept.ticked_rows(df, "noun"))
 kept["noun"] = [w["Word"] for w in gu.get_words(table)]
 ```
 
-A verb round with pass and "Skip", as in the Kapodistrias and Zorba lessons:
-
-```python
-# a cell of its own: the rows to tick; None ticks every row
-rows_to_tick, set_rows_to_tick = mo.state(None)
-
-# the table cell: reads no language
-table = gu.vocab_table(df, select_state=rows_to_tick)
-
-# a new tense starts a new round, with the words that were taken out
-rows = kept.rows_for_new_tense(df, tense_selector.value, gu.get_words(table))
-if rows is not None:
-    set_rows_to_tick(rows)
-
-# the round cell: the ticked words
-round_words, set_round_words = mo.state(gu.get_words(table))
-
-# the "Skip" cell (a pass does the same): take `word` out of the round
-kept.take_out(round_words(), word)
-left = [w for w in round_words() if w["Word"] != word]
-set_round_words(left)
-set_rows_to_tick([i for i, w in enumerate(df["Word"]) if w in {x["Word"] for x in left}])
-```
-
 A widget with its own `keep=` argument (1.29.0+) takes a dictionary of its own,
 for example `keep=kept.setdefault("text", {})`.
 
@@ -772,6 +748,11 @@ copied verbatim; each field with a UD features dict gets inflected via
 Requires `eee_module=eee` at `GreekUtils` construction — `self._eee.inflect`
 is used internally.
 
+A hyphen between Greek letters shows the parts of a word, as textbooks write
+`κατα-δύνω`. When the engine gives nothing for such a word, the loader and the
+paradigm drill checks ask it for the word without the hyphen. The word keeps
+its hyphen on screen, and a typed answer is right with or without it.
+
 **Why not `inflect_slot` with PAD tags?** PAD.2S, PAD.2P etc. are
 backend-internal identifiers from ancient-greek-backend-eee. `GreekUtils`
 methods use `eee.inflect` with UD FEATS directly — the same level as
@@ -851,10 +832,11 @@ DataFrame (or `None` if no candidate file can be found, never raising) for
 bundled TSV entirely; leave it unset for a fixed vocab table nothing can
 override. `ru_variant=True` with `language="ru"` tries
 `"<stem>_ru.<ext>"` first, falling back to *filename* when no such variant
-exists. The variant is requested over the network only when *filename* itself
-is not local (a notebook uploaded on its own): a page or checkout that holds
-*filename* holds every file of the lesson, so a variant that is not local
-does not exist and costs no request.
+exists. When *filename* is not local (molab, a notebook uploaded on its own,
+an export without embedded data), the page downloads its lists, and it
+downloads the variant too, in any language (1.33.0+): a later switch to
+Russian finds it. When *filename* is local, no request is made: a page or
+checkout that holds *filename* holds every file of the lesson.
 
 `vocab_table` wraps `mo.ui.table(df, selection="multi", page_size=len(df),
 wrapped_columns=list(df.columns), ...)` — every row on one scrollable page,
@@ -1008,6 +990,8 @@ mo.vstack([answer_radio,
                                  build_paradigm_table=build_paradigm_table)])
 ```
 
+This low-level feedback has no `title=` and no «Errors» button. Lessons use `word_quiz_widgets` and `word_quiz_form`, which have both.
+
 The wrong answers are up to 3 other forms of that list. A word gets the same ones on every
 call; the `random` argument only orders the options. A form that the typed check accepts for
 the word, or that is shown with the same meaning and context, is never offered.
@@ -1134,7 +1118,10 @@ again on restart. Prev/Next navigation replays history; the pre-fill
 A correct check (1.9.1+, Check-button click *or* Enter) advances to the
 next word immediately — no separate Next click needed, matching the
 paradigm-drill family. Next still works as a manual "skip without
-answering" or "advance past a wrong answer" control.
+answering" or "advance past a wrong answer" control. Each Enter and each
+«Check» tries the text once (1.33.0+): after a wrong try the right text
+needs a new Enter or «Check», and ✓/✗ is for the tried text only (after
+Prev or Next, for the answer kept for that word).
 
 **Opt-in: "warn"-colored Check button + ◀/▶ nav icons (1.9.1+).** For a
 `word_drill_form` caller that wants the same live "warn"-on-dirty Check
@@ -1223,15 +1210,19 @@ same convention (opt-in, default `False`, resolves from
 keep Prev working on a finished quiz's done screen at all, unlike
 `word_drill_form`.
 
-**Opt-in: Errors button (1.24.0+).** `word_quiz_form` and `word_drill_form`
-accept `retry_btn`: on the done screen it starts a new round over just the
-words answered wrong, like the retry mode of the paradigm drills below. Build
+**Opt-in: Errors button (1.24.0+; the two translation exercises 1.33.0+).**
+`word_quiz_form`, `word_drill_form`, `stanza_match_form` and
+`translation_presence_form` accept `retry_btn`: on the done screen it starts a
+new round over just the words (stanzas, items) not passed, like the retry mode
+of the paradigm drills below. A word is
+not passed after any wrong pick, «Check» or Enter, also when the right answer
+follows, and when it is skipped (1.33.0+; before, the last answer counted). Build
 the button in its own cell from the history state, so that its disabled state
 follows the answers, and pass it to the form:
 
 ```python
 # own cell, after the state cell
-retry_btn = gu.word_retry_button(history(), lang=lang)
+retry_btn = gu.word_retry_button(history(), lang=lang)   # the same for all four forms
 ```
 
 ```python
@@ -1240,11 +1231,12 @@ gu.word_quiz_form(
 )
 ```
 
-The form shows the button on the done screen only when an answer was wrong (a
-skipped word counts as wrong). The progress line of the new round counts that
+The form shows the button on the done screen only when a word was not passed.
+The progress line of the new round counts that
 round's words, and "Again" still starts over with the full `vocab`. Without
-`retry_btn` the done screen is unchanged. Example: Exercises 3 and 4 of
-`examples/greek_exercise_notebook.py`.
+`retry_btn` the done screen is unchanged. Examples: Exercises 3 and 4 of
+`examples/greek_exercise_notebook.py`, and both exercises of
+`examples/interactive_text_notebook.py`.
 
 **New selection (1.24.0+).** A notebook starts a quiz again for a new selection
 by setting `remaining` to `None` (the `ellinika_b` chapters also clear `cv`).
@@ -1260,6 +1252,11 @@ show "The list is empty." in the interface language (label `list_empty_label`) i
 place of the exercise. Before, the first three showed «...» for ever and the
 paradigm drills showed their done screen. A notebook that has its own text for
 "nothing selected" (`noun_empty`, `verb_empty`, ...) can keep it and not call the form.
+
+**The title stays (1.33.0+).** With `title=`, every screen that takes the place
+of the question keeps the heading: the done screen of all these forms, the empty
+list, and the «choose more translators» warnings of the two translation
+exercises. Before, the heading disappeared with the last question.
 
 ### Paradigm drill (3-cell API)
 
@@ -1506,7 +1503,7 @@ self-corrected within the same round still counts and stays retry-eligible.
 `retry_mistakes_button` disables itself when `errors` is empty. Clicking it
 starts a fresh round over exactly the words with a nonzero count — same
 shuffling/history/progress machinery as a normal restart, just over a
-smaller vocab. An error-count indicator (`❌ N`) appears next to the
+smaller vocab. The number of words with a mistake (`❌ N`) appears next to the
 progress line once nonzero, and as `❌ words-with-a-mistake /
 this-round's-size` on the done screen, next to the retry button.
 
@@ -2318,7 +2315,7 @@ One backend for the language?
     Ancient Greek → GreekUtils(ag, mo, eee_module=eee, config=ANCIENT_GREEK)
   Word-form multiple-choice quiz (Odyssey-style, no backend)?
     compact: → GreekUtils(mo_module=mo) + word_quiz_widgets + word_quiz_form
-    low-level: → word_quiz_question + word_quiz_feedback
+    low-level: → word_quiz_question + word_quiz_feedback (no «Errors» button)
   Write-the-word drill (typed input, history navigation, no backend)?
     → GreekUtils(mo_module=mo) + word_drill_widgets + word_drill_form
   Custom display / non-standard UX?

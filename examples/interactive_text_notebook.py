@@ -240,6 +240,10 @@ def _(mo):
     gu.translation_presence_form(..., items=items, lang=lang, valid_translators=translators.value)   # no translator: a warning
     ```
 
+    Both take `retry_btn=`, a button from `gu.word_retry_button` built in a cell of its own: after a round, «Errors»
+    starts a round over the items that were not passed. With the button, a wrong pick fails the item, also when the
+    right one follows.
+
     Fewer than two translators in the first choice, or none in the second, and a message takes the place of that exercise.
     The 🌐 dropdown of the section above sets the language.
     """)
@@ -311,6 +315,12 @@ def _(LESSON_STANZAS_BY_LANG, ex_direction, ex_translators, gu, lang_choice, sm_
     return sm_choice_radio, sm_next_btn, sm_prev_btn
 
 
+@app.cell(hide_code=True)
+def _(gu, lang_choice, sm_history):
+    sm_retry_btn = gu.word_retry_button(sm_history(), lang=lang_choice.value)
+    return (sm_retry_btn,)
+
+
 @app.cell
 def _(
     LESSON_STANZAS_BY_LANG,
@@ -326,6 +336,7 @@ def _(
     sm_prev_btn,
     sm_remaining,
     sm_restore_entry,
+    sm_retry_btn,
     sm_score,
     sm_set_cv,
     sm_set_future,
@@ -344,6 +355,7 @@ def _(
         lang=lang_choice.value,
         valid_translators=ex_translators.value,
         translator_choice=True,
+        retry_btn=sm_retry_btn,
     )
     return
 
@@ -424,6 +436,12 @@ def _(gu, lang_choice, tp_cv, tp_history, tp_items, tp_remaining, tp_restore_ent
     return tp_choice_radio, tp_next_btn, tp_prev_btn, tp_source_switch
 
 
+@app.cell(hide_code=True)
+def _(gu, lang_choice, tp_history):
+    tp_retry_btn = gu.word_retry_button(tp_history(), lang=lang_choice.value)
+    return (tp_retry_btn,)
+
+
 @app.cell
 def _(
     gu,
@@ -437,6 +455,7 @@ def _(
     tp_prev_btn,
     tp_remaining,
     tp_restore_entry,
+    tp_retry_btn,
     tp_score,
     tp_set_cv,
     tp_set_future,
@@ -455,6 +474,7 @@ def _(
         items=tp_items,
         lang=lang_choice.value,
         valid_translators=tp_translators.value,
+        retry_btn=tp_retry_btn,
     )
     return
 

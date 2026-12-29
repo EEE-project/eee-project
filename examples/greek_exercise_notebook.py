@@ -43,7 +43,7 @@ def _(mo):
     | `gu.adverb_vocab(adjectives)` | derive adverb vocab from adjectives (δίκαιος → δικαίως) |
     | `gu.word_quiz_widgets(...)` / `word_quiz_form(...)` | multiple-choice quiz — state, navigation, and display in one call |
     | `gu.word_drill_widgets(...)` / `word_drill_form(...)` | write-the-word drill — state, navigation, and display in one call |
-    | `gu.word_retry_button(history, lang=...)` | "Errors" button for a quiz or drill: a new round over just the words answered wrong (`retry_btn=`) |
+    | `gu.word_retry_button(history, lang=...)` | "Errors" button for a quiz or drill: a new round over just the words not passed (`retry_btn=`) |
     | `gu.paradigm_drill_widgets(labels, ...)` | form + Prev/Next/Restart widgets for a full-paradigm drill |
     | `gu.verb_paradigm_drill_form(...)` / `noun_...` / `adjective_...` | full-paradigm drill per POS — Enter-navigation, check, restart, and display in one call |
     | `gu.dirty_check_button(form, cap, cv, attr_name)` | Check button that turns orange when the form has unsaved changes |
@@ -157,8 +157,8 @@ def _(mo):
 
     Pick the correct Ancient Greek word for the given translation.
     Once finished, **Prev** still works on the done screen so you can
-    review past answers instead of only restarting. If an answer was wrong,
-    **Errors** starts a new round over just those words.
+    review past answers instead of only restarting. If you picked a wrong answer
+    for a word, or skipped it, **Errors** starts a new round over just those words.
     """)
     return
 
@@ -255,7 +255,7 @@ def _(mo):
     The **part-of-speech switcher** below picks which vocabulary you're writing —
     verbs, nouns (type the article too: *ὁ λόγος*), adjectives, or derived
     adverbs. Switching restarts the drill. On the done screen, **Errors**
-    starts a new round over just the words answered wrong.
+    starts a new round over just the words you got wrong at any try, or skipped.
 
     - **Combining marks:** click more than one before typing to stack them — one
       accent (acute/grave/circumflex) + one breathing (smooth/rough) + iota
@@ -390,6 +390,7 @@ def _(mo):
     advances focus past a correct field; the Check button turns orange on
     unsaved changes (`gu.dirty_check_button`, kept in its own cell — bundling
     it with the form would rebuild the form on every check); ↺ restarts;
+    on the done screen, **Errors** starts a new round over the words with a mistake;
     typed values are saved per word and restored when navigating back.
     Switching part of speech restarts the drill — the state cell
     re-initializes from the new vocabulary.
@@ -429,6 +430,7 @@ def _(ADJS, NOUNS, WORDS, gu_ag, mo, pos_sel):
      entered_p, set_entered_p, sub_cnt_p, set_sub_cnt_p, prev_cnt_p, set_prev_cnt_p,
      nxt_cnt_p, set_nxt_cnt_p, entercnt_p, set_entercnt_p, restart_cnt_p,
      set_restart_cnt_p) = gu_ag.make_paradigm_drill_state(_vv)
+    (errors_p, set_errors_p, retry_cnt_p, set_retry_cnt_p) = gu_ag.make_error_tracking_state()
     cvw_p, set_cvw_p = mo.state(None)
     remaining_p, set_remaining_p = mo.state(None)
     score_p, set_score_p = mo.state({"correct": 0, "total": 0})
@@ -440,6 +442,7 @@ def _(ADJS, NOUNS, WORDS, gu_ag, mo, pos_sel):
         cvw_p,
         entercnt_p,
         entered_p,
+        errors_p,
         future_p,
         hist_p,
         history_p,
@@ -449,11 +452,13 @@ def _(ADJS, NOUNS, WORDS, gu_ag, mo, pos_sel):
         remaining_p,
         restart_cnt_p,
         restore_entry_p,
+        retry_cnt_p,
         score_p,
         set_cap_p,
         set_cvw_p,
         set_entercnt_p,
         set_entered_p,
+        set_errors_p,
         set_future_p,
         set_hist_p,
         set_history_p,
@@ -463,6 +468,7 @@ def _(ADJS, NOUNS, WORDS, gu_ag, mo, pos_sel):
         set_remaining_p,
         set_restart_cnt_p,
         set_restore_entry_p,
+        set_retry_cnt_p,
         set_score_p,
         set_sub_cnt_p,
         set_w4t_p,
@@ -598,6 +604,7 @@ def _(
     drill_form_p,
     entercnt_p,
     entered_p,
+    errors_p,
     future_p,
     gu_ag,
     hist_p,
@@ -613,11 +620,14 @@ def _(
     restart_btn_p,
     restart_cnt_p,
     restore_entry_p,
+    retry_btn_p,
+    retry_cnt_p,
     score_p,
     set_cap_p,
     set_cvw_p,
     set_entercnt_p,
     set_entered_p,
+    set_errors_p,
     set_future_p,
     set_hist_p,
     set_history_p,
@@ -627,6 +637,7 @@ def _(
     set_remaining_p,
     set_restart_cnt_p,
     set_restore_entry_p,
+    set_retry_cnt_p,
     set_score_p,
     set_sub_cnt_p,
     set_w4t_p,
@@ -648,6 +659,9 @@ def _(
             vocab=WORDS,
             tense="present",
             done_message="Done — every verb drilled!",
+            get_errors=errors_p, set_errors=set_errors_p,
+            get_retry_cnt=retry_cnt_p, set_retry_cnt=set_retry_cnt_p,
+            retry_btn=retry_btn_p,
         )
     elif pos_sel.value == "noun":
         _out = gu_ag.noun_paradigm_drill_form(
@@ -661,6 +675,9 @@ def _(
             noun_meta=noun_meta_p,
             article=article_toggle_ag.value,
             done_message="Done — every noun drilled!",
+            get_errors=errors_p, set_errors=set_errors_p,
+            get_retry_cnt=retry_cnt_p, set_retry_cnt=set_retry_cnt_p,
+            retry_btn=retry_btn_p,
         )
     elif pos_sel.value == "adjective":
         _out = gu_ag.adjective_paradigm_drill_form(
@@ -673,6 +690,9 @@ def _(
             vocab=ADJS,
             mode="simple",
             done_message="Done — every adjective drilled!",
+            get_errors=errors_p, set_errors=set_errors_p,
+            get_retry_cnt=retry_cnt_p, set_retry_cnt=set_retry_cnt_p,
+            retry_btn=retry_btn_p,
         )
     else:
         _out = gu_ag.word_drill_form(
@@ -683,9 +703,18 @@ def _(
             vocab=ADVERBS,
             form_key="form",
             lang="en",
+            retry_btn=retry_btn_p,
         )
     _out
     return
+
+
+@app.cell(hide_code=True)
+def _(errors_p, gu_ag, history_p, pos_sel):
+    # the «Errors» button: the paradigm drills count mistakes per word; the adverb drill keeps them in its history
+    retry_btn_p = (gu_ag.word_retry_button(history_p(), lang="en") if pos_sel.value == "adverb"
+                   else gu_ag.retry_mistakes_button(errors_p(), lang="en"))
+    return (retry_btn_p,)
 
 
 @app.cell(hide_code=True)
@@ -748,23 +777,28 @@ def _(MG_ADJS, MG_NOUNS, MG_WORDS, gu_mg, pos_sel_mg):
      entered_mg, set_entered_mg, sub_cnt_mg, set_sub_cnt_mg, prev_cnt_mg, set_prev_cnt_mg,
      nxt_cnt_mg, set_nxt_cnt_mg, entercnt_mg, set_entercnt_mg, restart_cnt_mg,
      set_restart_cnt_mg) = gu_mg.make_paradigm_drill_state(_vv)
+    (errors_mg, set_errors_mg, retry_cnt_mg, set_retry_cnt_mg) = gu_mg.make_error_tracking_state()
     return (
         cap_mg,
         entercnt_mg,
         entered_mg,
+        errors_mg,
         hist_mg,
         msg_mg,
         nxt_cnt_mg,
         prev_cnt_mg,
         restart_cnt_mg,
+        retry_cnt_mg,
         set_cap_mg,
         set_entercnt_mg,
         set_entered_mg,
+        set_errors_mg,
         set_hist_mg,
         set_msg_mg,
         set_nxt_cnt_mg,
         set_prev_cnt_mg,
         set_restart_cnt_mg,
+        set_retry_cnt_mg,
         set_sub_cnt_mg,
         set_w4t_mg,
         sub_cnt_mg,
@@ -838,6 +872,7 @@ def _(
     drill_form_mg,
     entercnt_mg,
     entered_mg,
+    errors_mg,
     gu_mg,
     hist_mg,
     indefinite_toggle_mg,
@@ -850,14 +885,18 @@ def _(
     prev_cnt_mg,
     restart_btn_mg,
     restart_cnt_mg,
+    retry_btn_mg,
+    retry_cnt_mg,
     set_cap_mg,
     set_entercnt_mg,
     set_entered_mg,
+    set_errors_mg,
     set_hist_mg,
     set_msg_mg,
     set_nxt_cnt_mg,
     set_prev_cnt_mg,
     set_restart_cnt_mg,
+    set_retry_cnt_mg,
     set_sub_cnt_mg,
     set_w4t_mg,
     sub_cnt_mg,
@@ -874,6 +913,9 @@ def _(
             vocab=MG_WORDS,
             tense="present",
             done_message="Done -- every verb drilled!",
+            get_errors=errors_mg, set_errors=set_errors_mg,
+            get_retry_cnt=retry_cnt_mg, set_retry_cnt=set_retry_cnt_mg,
+            retry_btn=retry_btn_mg,
         )
     elif pos_sel_mg.value == "noun":
         _out_mg = gu_mg.noun_paradigm_drill_form(
@@ -888,6 +930,9 @@ def _(
             article=article_toggle_mg.value,
             indefinite=indefinite_toggle_mg.value,
             done_message="Done -- both nouns drilled!",
+            get_errors=errors_mg, set_errors=set_errors_mg,
+            get_retry_cnt=retry_cnt_mg, set_retry_cnt=set_retry_cnt_mg,
+            retry_btn=retry_btn_mg,
         )
     else:
         _out_mg = gu_mg.adjective_paradigm_drill_form(
@@ -900,9 +945,18 @@ def _(
             vocab=MG_ADJS,
             mode="simple",
             done_message="Done -- both adjectives drilled!",
+            get_errors=errors_mg, set_errors=set_errors_mg,
+            get_retry_cnt=retry_cnt_mg, set_retry_cnt=set_retry_cnt_mg,
+            retry_btn=retry_btn_mg,
         )
     _out_mg
     return
+
+
+@app.cell(hide_code=True)
+def _(errors_mg, gu_mg):
+    retry_btn_mg = gu_mg.retry_mistakes_button(errors_mg(), lang="en")
+    return (retry_btn_mg,)
 
 
 @app.cell(hide_code=True)

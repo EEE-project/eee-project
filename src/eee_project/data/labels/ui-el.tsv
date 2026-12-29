@@ -22,6 +22,8 @@ pron_empty	_Επιλέξτε αντωνυμίες από τον παραπάνω
 tense_label	Επιλογή χρόνου:
 mode_label	Επιλογή τρόπου:
 indefinite_label	Επίσης με αόριστο άρθρο
+noun_mode_plain	χωρίς άρθρο
+noun_mode_article	με άρθρο
 check_label	Έλεγχος
 next_label	Επόμενο
 prev_label	Προηγούμενο

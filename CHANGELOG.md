@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.33.0 - 2026-12-30
+
+- Added: `retry_btn` on `stanza_match_form` and `translation_presence_form`. «Errors» on the done screen starts a new round over the items not passed. With the button, a wrong pick fails the item, also when the right answer follows, as in the word quizzes. Without it, nothing changes.
+- Added: the labels `noun_mode_plain` and `noun_mode_article` for the article choice of the noun test (`gu.ui_label`).
+- Fixed: with `title=`, the done screen keeps the exercise title, and so do the empty list and the two «choose more translators» warnings. Before, the title disappeared with the last question.
+- Changed: the quizzes and paradigm drills of the examples have the «Errors» button. The custom drill of `greek_exercise_notebook.py` checks all its rows at once and has none.
+- Changed: the progress line of the paradigm drills shows the number of words with a mistake (`❌ N`), not the number of wrong tries.
+- Changed: with an Errors button (`retry_btn`), `word_quiz_form` and `word_drill_form` count a word as not passed after any wrong pick, «Check» or Enter, also when the right answer follows, and the button offers the word again. Without `retry_btn` the counting does not change.
+- Fixed: in the typing quiz (`word_drill_form`), each Enter and each «Check» tries the text once. Before, the first one stayed in force for the word: a later right text moved on without a new Enter, and ✓/✗ followed each keystroke. 1.24.0 named moving on without a second Enter as intended; this takes it back.
+- Fixed: `load_vocab_table(..., ru_variant=True)` on a page that downloads its lists (molab, an export without embedded data) kept the English list after a switch to Russian. Such a page now downloads the Russian list together with the other one, in any language (one more request per list when the language is not Russian).
+- Fixed: `GreekUtils` inflects a word written with a hyphen between its parts (`κατα-δύνω`, `παρ-έχω`) like the word without it, so `load_slot_drill` and the paradigm drills no longer leave it out. A typed answer is right with or without the hyphen. A word that the engine knows with its hyphen is not changed.
+- Checked: 2054 tests pass, 100 of them new. With Playwright, the 199 integration tests pass, 100 of them browser tests (6 new). `make check` passes.
+
 ## 1.32.0 - 2026-12-25
 
 - Changed: the mark buttons of the Greek input forms (`diacritics_text`, `make_paradigm_form` and the drills that use them) are off until the user presses the new «Diacritics buttons» switch. The browser keeps the choice, and one switch reaches every form on the page.

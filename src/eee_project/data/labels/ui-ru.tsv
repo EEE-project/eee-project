@@ -22,6 +22,8 @@ pron_empty	_Выберите местоимения из таблицы выше
 tense_label	Выбрать время:
 mode_label	Режим теста:
 indefinite_label	Также с неопределённым артиклем
+noun_mode_plain	без артикля
+noun_mode_article	с артиклем
 check_label	Проверить
 next_label	Следующее
 prev_label	Предыдущее

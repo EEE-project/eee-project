@@ -119,6 +119,13 @@ from eee_project.content import (
 _INC: Any = lambda v: (v or 0) + 1  # shared on_click incrementer for mo.ui.button
 
 
+def _remote_file_url(remote_base: str, filename: str) -> str:
+    """The URL of a lesson file under *remote_base*, in the form a browser page may fetch."""
+    import urllib.parse
+
+    return _cors_safe_raw_url(f"{remote_base.rstrip('/')}/{urllib.parse.quote(filename)}")
+
+
 # ═══════════════════════════════════════════════ navigation ══
 
 _TOPBAR_CSS = """
@@ -2197,6 +2204,24 @@ _CASE   = {'nom': 'Nom', 'acc': 'Acc', 'gen': 'Gen', 'dat': 'Dat', 'voc': 'Voc'}
 _NUM    = {'sg': 'Sing', 'pl': 'Plur', 'du': 'Dual'}
 _GENDER = {'masc': 'Masc', 'fem': 'Fem', 'neut': 'Neut'}
 _PERSON = {'pri': '1', 'sec': '2', 'ter': '3'}
+# A hyphen between Greek letters shows the parts of a word (κατα-δύνω); an engine may not know the word with it.
+_INNER_HYPHEN = re.compile("(?<=[\u0300-\u036f\u0370-\u03ff\u1f00-\u1fff])[-\u2010\u2011](?=[\u0370-\u03ff\u1f00-\u1fff])")
+
+
+def _without_hyphen(word: str) -> str:
+    return _INNER_HYPHEN.sub("", word)
+
+
+def _retry_without_hyphen(call, word: str, *args, **kwargs):
+    """``call(word, ...)``; when that gives nothing and the word holds a hyphen, ``call`` the word without it."""
+    plain = _without_hyphen(word)
+    if plain == word:
+        return call(word, *args, **kwargs)
+    try:
+        result = call(word, *args, **kwargs)
+    except Exception:
+        result = None
+    return result or call(plain, *args, **kwargs)
 
 # ──────────────────────────── quiz display labels (noun/adjective UI) ──
 # All four are DERIVED from _grammar_fmt.py's _FMT_CASE/_FMT_NUM/_FMT_GENDER
@@ -2399,7 +2424,7 @@ class GreekUtils:
         key = (word, pos)
         if key not in self._paradigm_cache:
             try:
-                self._paradigm_cache[key] = self._mg.paradigm(word, pos)
+                self._paradigm_cache[key] = _retry_without_hyphen(self._mg.paradigm, word, pos)
             except Exception:
                 self._paradigm_cache[key] = {}
         return self._paradigm_cache[key]
@@ -2416,9 +2441,11 @@ class GreekUtils:
                 base, opt = f[:i], f[i+1:-1]
                 expanded.add(base)
                 expanded.add(base + opt)
+        expanded |= {_without_hyphen(f) for f in expanded}  # κατα-δύνω is also right without its hyphen
         return any(
-            greek_compare(value, f, case_sensitive=False,
+            greek_compare(typed, f, case_sensitive=False,
                           diacritics=self._cfg.compare_diacritics)
+            for typed in {value, _without_hyphen(value)}
             for f in expanded
         )
 
@@ -2440,7 +2467,7 @@ class GreekUtils:
         if key not in self._eee_forms_cache:
             slot = SlotTemplate(tag_type="ud", label="", features=features)
             try:
-                self._eee_forms_cache[key] = self._eee.inflect_slot(word, slot, pos, language=self._cfg.language)
+                self._eee_forms_cache[key] = _retry_without_hyphen(self._eee.inflect_slot, word, slot, pos, language=self._cfg.language)
             except Exception:
                 self._eee_forms_cache[key] = set()
         return self._eee_forms_cache[key]
@@ -2646,7 +2673,7 @@ class GreekUtils:
         if self._adv_slot is None:
             return set()
         try:
-            return self._eee.inflect_slot(word, self._adv_slot, "adjective", language=self._cfg.language)
+            return _retry_without_hyphen(self._eee.inflect_slot, word, self._adv_slot, "adjective", language=self._cfg.language)
         except Exception:
             return set()
 
@@ -2728,7 +2755,7 @@ class GreekUtils:
                     if feats is None:
                         item[field] = word
                     else:
-                        forms = self._eee.inflect(word, feats, pos, language=lang, backend=backend)
+                        forms = _retry_without_hyphen(self._eee.inflect, word, feats, pos, language=lang, backend=backend)
                         item[field] = min(forms, default="")
                 result.append(item)
         return result
@@ -4191,10 +4218,12 @@ class GreekUtils:
         return self._mo.ui.button(label=label, on_click=_INC, disabled=not errors)
 
     def word_retry_button(self, history: list, *, label: "str | None" = None, lang: str = "ru") -> Any:
-        """The "Errors" button of :meth:`word_drill_form` / :meth:`word_quiz_form` (pass it as ``retry_btn``).
+        """The "Errors" button of :meth:`word_drill_form`, :meth:`word_quiz_form`, :meth:`stanza_match_form` and
+        :meth:`translation_presence_form` (pass it as ``retry_btn``).
 
         Build it in its own cell from the history state, e.g. ``word_retry_button(history(), lang=lang)``:
-        it is disabled while no answer in ``history`` was wrong.
+        it is disabled while no answer in ``history`` was wrong. With it, a word is not passed after any wrong
+        pick, «Check» or Enter, also when the right answer follows.
         """
         return self.retry_mistakes_button(self._wrong_words(history), label=label, lang=lang)
 
@@ -4490,7 +4519,7 @@ class GreekUtils:
         """
         mo = self._mo
         if not vocab:
-            return mo.md(self.ui_label('list_empty_label', lang))
+            return self._empty_list(title, lang)
         get_words, set_words = state["words"]
         get_hist, set_hist = state["hist"]
         get_msg, set_msg = state["msg"]
@@ -4553,8 +4582,8 @@ class GreekUtils:
                 _score_line = f"❌ {len(get_errors())} / {len(hist)}"
                 _retry = retry_btn
             _prev = prev_btn if (show_prev_when_done and hist) else None
-            return self._drill_done_content(done_message, score_line=_score_line,
-                                            buttons=[_prev, restart_btn, _retry])
+            _screen = self._drill_done_content(done_message, score_line=_score_line, buttons=[_prev, restart_btn, _retry])
+            return self._under_title(title, _screen)
 
         _w = form.widget
         _live = list(_w.values)
@@ -4627,10 +4656,8 @@ class GreekUtils:
         _round_total = len(words) + len(hist)
         _pfx = f"{title}\n\n" if title else ""
         _progress = f"{_pfx}**{len(hist) + 1}** / {_round_total}"
-        if get_errors is not None:
-            _err_total = sum(get_errors().values())
-            if _err_total:
-                _progress += f" · ❌ {_err_total}"
+        if get_errors is not None and get_errors():  # words with a mistake, as on the done screen, not wrong tries
+            _progress += f" · ❌ {len(get_errors())}"
         items = [mo.md(_progress)]
         _msg = get_msg()
         if _msg:
@@ -4992,7 +5019,7 @@ class GreekUtils:
             *rest, last = history
             set_future([self._make_future_entry(cv, restore_entry)] + future)
             set_cv(last["word"])
-            set_score({"correct": score["correct"] - int(last["correct"]), "total": score["total"] - 1})
+            set_score(self._moved_score(score, last["correct"], -1))
             set_history(rest)
             set_restore({"answer": last["answer"], "correct": last["correct"]})
         return mo.md("*...*")
@@ -5001,7 +5028,7 @@ class GreekUtils:
                           history, future, score,
                           set_cv, set_remaining, set_history, set_future, set_score, set_restore,
                           mo) -> Any:
-        """Shared Next-button handler for stanza-match and translation-presence forms.
+        """Next-button handler of :meth:`_text_quiz_form`.
 
         Handles restart-after-done, forward-through-history, and normal-advance.
         Always returns the "please wait" placeholder; with no selection yet nothing advances.
@@ -5014,8 +5041,7 @@ class GreekUtils:
             _next = future[0]
             _a = ans if ans is not None else (restore_entry.get("answer") if restore_entry else None)
             _ok = (_a == correct) if _a is not None else False
-            set_history(history + [{"word": cv, "answer": _a, "correct": _ok}])
-            set_score({"correct": score["correct"] + int(_ok), "total": score["total"] + 1})
+            self._record_answer(cv, _a, _ok, history, score, set_history, set_score)
             set_future(future[1:])
             set_cv(_next["word"])
             set_restore(
@@ -5024,15 +5050,65 @@ class GreekUtils:
             )
             return mo.md("*...*")
         if ans is not None:  # normal advance
-            _ok = ans == correct
-            set_history(history + [{"word": cv, "answer": ans, "correct": _ok}])
-            set_score({"correct": score["correct"] + int(_ok), "total": score["total"] + 1})
+            self._record_answer(cv, ans, ans == correct, history, score, set_history, set_score)
             set_cv(remaining[0] if remaining else None)
             set_remaining(remaining[1:] if remaining else [])
             set_restore(None)
             return mo.md("*...*")
         set_cv(cv)  # no selection: only rebuilds the buttons, so the old Next click is not read again at the next answer
         return mo.md("*...*")
+
+    def _errors_round(self, history: list, retry_btn: Any, done: bool, set_cv, set_remaining,
+                      set_score, set_history, set_future, set_restore) -> "tuple[Any, bool]":
+        """The «Errors» button of a quiz (see :meth:`word_retry_button`): the button its done screen shows, or None,
+        and True when a click started a new round over the words not passed.
+        """
+        wrong = self._wrong_words(history) if retry_btn is not None else []  # only looked up with a retry button
+        if wrong and retry_btn.value and done:
+            self._restart_quiz(wrong, set_cv, set_remaining, set_score, set_history, set_future, set_restore)
+            return None, True
+        return (retry_btn if wrong else None), False
+
+    def _text_quiz_form(self, get_cv, set_cv, get_remaining, set_remaining, get_score, set_score, get_restore, set_restore,
+                        get_history, set_history, get_future, set_future, choice_radio, next_btn, prev_btn, *,
+                        items: list, correct_of, empty_key: str, title: str, lang: str, retry_btn: Any, layout) -> Any:
+        """The turn that :meth:`stanza_match_form` and :meth:`translation_presence_form` share.
+
+        *correct_of(item)* is the right answer for an item of *items*, *layout(cv, progress, feedback)* builds the
+        question screen, and *empty_key* is the label for empty *items*.
+        """
+        mo = self._mo
+        state = self._exercise_state_init(get_cv, get_remaining, get_score, get_restore, get_history, get_future,
+                                          set_cv, set_remaining, items, set_score, set_history, set_future, set_restore)
+        if state is None:
+            return mo.md("*...*") if items else self._empty_list(title, lang, empty_key)
+        cv, remaining, score, restore_entry, history, future = state
+        done = self.word_drill_done(cv, remaining)
+        ans = choice_radio.value
+        correct = correct_of(cv) if cv else None
+
+        if next_btn.value:
+            return self._handle_quiz_next(items, cv, ans, correct, remaining, restore_entry, history, future, score,
+                                          set_cv, set_remaining, set_history, set_future, set_score, set_restore, mo)
+        retry, restarted = self._errors_round(history, retry_btn, done, set_cv, set_remaining,
+                                              set_score, set_history, set_future, set_restore)
+        if restarted:
+            return mo.md("*...*")
+        if prev_btn.value:
+            return self._handle_prev(cv, restore_entry, history, future, score,
+                                     set_cv, set_history, set_future, set_score, set_restore, mo)
+
+        if retry_btn is not None and cv is not None and ans is not None and ans != correct:
+            self._note_try(score, set_score, cv)
+        if done:
+            self._quiz_done_stop(score, lang, next_btn=next_btn, retry_btn=retry, title=title)
+
+        shown = ans if ans is not None else (restore_entry["answer"] if restore_entry else None)
+        total = self._round_size(cv, remaining, history, future) if retry_btn is not None else len(items)
+        head = f"{title}\n\n" if title else ""
+        progress = mo.md(f"{head}**{score['total'] + 1}** / {total} — "
+                         f"{self.ui_label('quiz_progress_correct', lang)}: {score['correct']}")
+        return layout(cv, progress, self._quiz_result_span(mo, shown, correct, lang))
 
     @staticmethod
     def word_drill_done(cv: "dict | None", remaining: "list | None") -> bool:
@@ -5194,22 +5270,14 @@ class GreekUtils:
                            and :meth:`_make_future_entry` don't assume a
                            current word). Opt-in; every existing caller keeps
                            today's restart-only done screen.
-            checked:       The exact text most recently submitted via
-                           Check/Enter for the current word (see
-                           :meth:`word_drill_form`'s ``get_checked``), or
-                           ``None`` if not tracked. When it matches ``_typed``,
-                           treated the same as a fresh ``check_btn`` click for
-                           showing feedback — needed because a check_btn built
-                           via :meth:`word_drill_check_button` rebuilds (and
-                           its transient click value resets) the moment this
-                           very check updates ``checked``'s state, which would
-                           otherwise erase the click signal before feedback
-                           ever renders. A plain (non-"warn") check_btn never
-                           changes ``checked``, so passing it leaves existing
-                           callers unaffected regardless of this parameter.
+            checked:       The text the ✓/✗ feedback is for: the last Check or Enter on this word, else the
+                           answer that Prev or Next restored. It shows only while the field holds that text.
+                           :meth:`word_drill_form` always passes it.
+                           ``None`` (a caller that does not track it): after any Enter or «Check» on this field,
+                           the feedback follows the text.
             retry_btn:     "Errors" button to show on the done screen
                            (see :meth:`word_retry_button`); the caller passes
-                           it only when an answer was wrong.
+                           it only when a word was not passed.
             total:         Words in this round, for the progress line; ``None``
                            (default) shows ``len(vocab)``.
         """
@@ -5218,15 +5286,16 @@ class GreekUtils:
         if _done:
             self._quiz_done_stop(score, lang, next_btn=next_btn,
                                  prev_btn=prev_btn if show_prev_when_done else None,
-                                 retry_btn=retry_btn)
+                                 retry_btn=retry_btn, title=title)
         _meaning = cv.get(meaning_key, "") if cv is not None else ""
         _typed = write_input.value.strip()
         _enter = dia_reactive.value.get("enter_pressed", 0)
-        _just_checked = bool(check_btn.value or _enter) or (checked is not None and checked == _typed)
+        # the Enter count and the click count stay after their try, so only *checked* can say what was tried
+        _just_checked = bool(check_btn.value or _enter) if checked is None else checked == _typed
         _check = _just_checked and _typed and cv is not None
         if _check:
             fb = self._feedback_md(mo, self._ci(_typed, {cv[form_key]}), _meaning, cv[form_key])
-        elif restore_entry is not None:
+        elif restore_entry is not None and (checked is None or checked == _typed):
             fb = self._feedback_md(mo, restore_entry["correct"], _meaning, cv[form_key])
         else:
             fb = mo.md(f"*{_meaning}*") if _meaning else mo.md("")
@@ -5250,8 +5319,8 @@ class GreekUtils:
     def _exercise_state_init(self, get_cv, get_remaining, get_score, get_restore,
                              get_history, get_future, set_cv, set_remaining, vocab: list,
                              set_score, set_history, set_future, set_restore):
-        """Shared first-run/state-unpack step for :meth:`word_drill_form` and
-        :meth:`word_quiz_form`. On first run, or when a notebook has set
+        """Shared first-run/state-unpack step for :meth:`word_drill_form`,
+        :meth:`word_quiz_form` and :meth:`_text_quiz_form`. On first run, or when a notebook has set
         ``remaining`` to ``None`` to start over (a new selection),
         shuffle-starts ``vocab`` and returns ``None`` -- the caller must
         return at once: the placeholder (``mo.md("*...*")``), or the "list is
@@ -5275,7 +5344,7 @@ class GreekUtils:
     def _clear_round_state(get_score, get_history, get_future, get_restore,
                            set_score, set_history, set_future, set_restore) -> None:
         """Empty what an earlier round left behind; a setter runs only for a state that holds something."""
-        if get_score()["total"]:
+        if get_score() != {"correct": 0, "total": 0}:  # also a miss noted before the first «Next»
             set_score({"correct": 0, "total": 0})
         if get_history():
             set_history([])
@@ -5284,15 +5353,38 @@ class GreekUtils:
         if get_restore() is not None:
             set_restore(None)
 
+    @staticmethod
+    def _note_try(score: dict, set_score, cv: "dict | None", **marks) -> None:
+        """Store *marks* and *cv* as a word with a miss (``None``: no miss); the score is set only on a change."""
+        changes = {key: value for key, value in marks.items() if value != score.get(key)}
+        if cv is not None and cv not in score.get("missed", ()):
+            changes["missed"] = [*score.get("missed", ()), cv]
+        if changes:
+            set_score({**score, **changes})
+
+    def _under_title(self, title: str, widget: Any) -> Any:
+        """*widget* under the exercise title, for a screen that shows no question."""
+        return self._mo.vstack([self._mo.md(title), widget]) if title else widget
+
+    def _empty_list(self, title: str, lang: str, key: str = "list_empty_label") -> Any:
+        """The screen of an exercise without items: the *key* label under the title."""
+        return self._under_title(title, self._mo.md(self.ui_label(key, lang)))
+
+    @staticmethod
+    def _moved_score(score: dict, correct: bool, step: int) -> dict:
+        """*score* one word on (``step`` 1) or back (-1), without the marks of the field that is left."""
+        kept = {key: value for key, value in score.items() if key not in ("seen", "tried")}
+        return {**kept, "correct": score["correct"] + step * int(correct), "total": score["total"] + step}
+
     def _record_answer(self, cv: dict, answer: Any, is_correct: bool, history: list, score: dict,
                        set_history, set_score) -> None:
         """Append one answered word to history and bump score -- the one
-        bookkeeping step every advance path (:meth:`word_drill_form` and
-        :meth:`word_quiz_form`, normal advance or replaying through future)
-        shares identically.
+        bookkeeping step every advance path of the word, typed, stanza and presence
+        quizzes shares (normal advance or replaying through future).
         """
+        is_correct = is_correct and cv not in score.get("missed", ())
         set_history(history + [{"word": cv, "answer": answer, "correct": is_correct}])
-        set_score({"correct": score["correct"] + int(is_correct), "total": score["total"] + 1})
+        set_score(self._moved_score(score, is_correct, 1))
 
     def word_drill_form(
         self,
@@ -5370,9 +5462,10 @@ class GreekUtils:
                   Opt-in — see :meth:`word_drill_display`'s own parameter of
                   the same name for what it does and why it's safe.
             retry_btn: optional "Errors" button from :meth:`word_retry_button`
-                  (built in its own cell). On the done screen it appears when an
-                  answer was wrong, and a click starts a round over just those
-                  words; the progress line then counts that round's words.
+                  (built in its own cell). On the done screen it appears when a
+                  word was not passed (a wrong «Check» or Enter, or a skip), and a
+                  click starts a round over just those words; the progress line
+                  then counts that round's words.
         """
         if nav_icons is None:
             nav_icons = self._cfg.nav_icons
@@ -5383,9 +5476,8 @@ class GreekUtils:
                                            get_history, get_future, set_cv, set_remaining, vocab,
                                            set_score, set_history, set_future, set_restore)
         if _state is None:
-            return mo.md("*...*" if vocab else self.ui_label('list_empty_label', lang))
+            return mo.md("*...*") if vocab else self._empty_list(title, lang)
         cv, remaining, score, restore_entry, history, future = _state
-        _wrong = self._wrong_words(history) if retry_btn is not None else []  # the words to retry; only looked up with a retry button
 
         def _set_checked(value: "str | None") -> None:
             if set_checked is not None:
@@ -5399,41 +5491,23 @@ class GreekUtils:
             set_restore(None)
             _set_checked(None)
 
-        # Auto-advance on a correct Check (button click or Enter), mirroring
-        # the paradigm-drill family's "correct -> immediately advance"
-        # behavior (_paradigm_drill_form's own "if ok: ... set_words(...)
-        # ..." -- no separate Next click needed there either).
-        #
-        # dia_reactive's enter_pressed is a *counter* that never auto-resets
-        # (unlike mo.ui.button.value, which marimo itself resets to False
-        # once a click is consumed) -- naively this looks like a double-fire
-        # risk: after advancing, this cell re-runs again (cv/remaining just
-        # changed), and enter_pressed is still the same nonzero count from
-        # before. But word_drill_widgets rebuilds write_input fresh on every
-        # cv/restore_entry change (its own docstring: "must reference cv()
-        # and restore_entry() so marimo resets on each word"), and marimo's
-        # dependency graph guarantees that rebuild runs before this cell
-        # re-reads write_input on the very re-run this triggers -- so
-        # write_input.value (and therefore _typed below) is already empty
-        # by the time this code sees that stale enter_pressed count again,
-        # and the `_typed and ...` guard blocks re-triggering. Confirmed
-        # empirically (not just reasoned about) with an isolated marimo
-        # notebook mirroring exactly this shape: a persistently-nonzero
-        # "enter_pressed"-style value combined with a value that resets
-        # via the SAME mechanism write_input uses landed on the correct
-        # word exactly once, not twice, after one simulated Enter.
-        #
-        # Skipped while browsing forward through history (future non-empty),
-        # matching how the Next-button handling below already treats that
-        # case separately from a normal new answer.
-        _enter = dia_reactive.value.get("enter_pressed", 0)
-        if (check_btn.value or _enter) and cv is not None and not future:
-            _typed = write_input.value.strip()
-            if get_checked is None or get_checked() != _typed:  # a stale Enter count plus a set on every run would loop forever
-                _set_checked(_typed)
-            if _typed and self._ci(_typed, {cv[form_key]}):
-                _advance(_typed, True)
-                return mo.md("*...*")
+        # A try is a higher Enter or «Check» count: both stay on later runs; a lower one means a widget made again.
+        _counts = (dia_reactive.value.get("enter_pressed", 0), check_btn.value or 0)
+        _seen = score.get("seen", (0, 0))
+        # the ✓/✗ feedback is for one text: the last try, else the answer that Prev or Next restored
+        _tried = score.get("tried", (restore_entry or {}).get("answer") or "")
+        if cv is not None and (_counts[0] > _seen[0] or _counts[1] > _seen[1]):
+            _typed = _tried = write_input.value.strip()
+            if not future:  # browsing forward: feedback only, as the «Next» path records the answer
+                if get_checked is None or get_checked() != _typed:  # a set re-runs the cells that read it
+                    _set_checked(_typed)
+                if _typed and self._ci(_typed, {cv[form_key]}):
+                    _advance(_typed, True)
+                    return mo.md("*...*")
+            _miss = cv if _typed and retry_btn is not None and not future else None
+            self._note_try(score, set_score, _miss, seen=_counts, tried=_typed)
+        elif _counts != _seen:
+            set_score({**score, "seen": _counts})
 
         # Handle Next button
         if next_btn.value:
@@ -5460,8 +5534,9 @@ class GreekUtils:
             return mo.md("*...*")
 
         # Handle Errors button -- done screen only: a new round over the words answered wrong
-        if _wrong and retry_btn.value and self.word_drill_done(cv, remaining):
-            self._restart_quiz(_wrong, set_cv, set_remaining, set_score, set_history, set_future, set_restore)
+        _retry, _restarted = self._errors_round(history, retry_btn, self.word_drill_done(cv, remaining), set_cv,
+                                                set_remaining, set_score, set_history, set_future, set_restore)
+        if _restarted:
             _set_checked(None)
             return mo.md("*...*")
 
@@ -5480,10 +5555,10 @@ class GreekUtils:
             vocab=vocab, title=title, comment=comment,
             meaning_key=meaning_key, form_key=form_key, lang=lang,
             nav_icons=nav_icons,
-            checked=get_checked() if get_checked is not None else None,
+            checked=_tried,
             prev_disabled=len(history) == 0,
             show_prev_when_done=show_prev_when_done,
-            retry_btn=retry_btn if _wrong else None,
+            retry_btn=_retry,
             total=self._round_size(cv, remaining, history, future) if retry_btn is not None else None,
         )
 
@@ -5528,7 +5603,7 @@ class GreekUtils:
         return mo.vstack(content)
 
     def _quiz_done_stop(self, score_dict: dict, lang: str, *, next_btn: Any = None,
-                        prev_btn: Any = None, retry_btn: Any = None) -> None:
+                        prev_btn: Any = None, retry_btn: Any = None, title: str = "") -> None:
         """Call mo.stop with the standard done-screen (shared by all quiz/drill types).
 
         next_btn: optional restart button embedded in the done-screen vstack
@@ -5549,8 +5624,8 @@ class GreekUtils:
         _done_msg = self.ui_label('quiz_done_message', lang).format(btn=self.ui_label('nav_again_label', lang))
         _score_line = f"{self.ui_label('quiz_correct_label', lang)} **{score_dict['correct']}** / **{score_dict['total']}**"
         _prev = prev_btn if next_btn is not None else None
-        self._mo.stop(True, self._drill_done_content(_done_msg, score_line=_score_line,
-                                                     buttons=[_prev, next_btn, retry_btn]))
+        _screen = self._drill_done_content(_done_msg, score_line=_score_line, buttons=[_prev, next_btn, retry_btn])
+        self._mo.stop(True, self._under_title(title, _screen))
 
     def word_quiz_question(
         self,
@@ -5783,9 +5858,9 @@ class GreekUtils:
                        same name for what it does and why it's safe.
             retry_btn: optional "Errors" button from :meth:`word_retry_button`
                        (built in its own cell). On the done screen it appears
-                       when an answer was wrong, and a click starts a round over
-                       just those words; the progress line then counts that
-                       round's words.
+                       when a word was not passed (a wrong pick, or none), and a click
+                       starts a round over just those words; the progress line then
+                       counts that round's words.
         """
         if nav_icons is None:
             nav_icons = self._cfg.nav_icons
@@ -5796,9 +5871,8 @@ class GreekUtils:
                                            get_history, get_future, set_cv, set_remaining, vocab,
                                            set_score, set_history, set_future, set_restore)
         if _state is None:
-            return mo.md("*...*" if vocab else self.ui_label('list_empty_label', lang))
+            return mo.md("*...*") if vocab else self._empty_list(title, lang)
         cv, remaining, score, restore_entry, history, future = _state
-        _wrong = self._wrong_words(history) if retry_btn is not None else []  # the words to retry; only looked up with a retry button
 
         _done = self.word_drill_done(cv, remaining)
         _ans = answer_radio.value
@@ -5835,8 +5909,9 @@ class GreekUtils:
                 return mo.md("*...*")
 
         # Handle Errors button -- done screen only: a new round over the words answered wrong
-        if _wrong and retry_btn.value and _done:
-            self._restart_quiz(_wrong, set_cv, set_remaining, set_score, set_history, set_future, set_restore)
+        _retry, _restarted = self._errors_round(history, retry_btn, _done, set_cv, set_remaining,
+                                                set_score, set_history, set_future, set_restore)
+        if _restarted:
             return mo.md("*...*")
 
         # Handle Prev button
@@ -5844,11 +5919,15 @@ class GreekUtils:
             return self._handle_prev(cv, restore_entry, history, future, score,
                                      set_cv, set_history, set_future, set_score, set_restore, mo)
 
+        # a wrong pick fails the word, also when the right one is picked before «Next»
+        if retry_btn is not None and cv is not None and _ans is not None and _ans != cv[form_key]:
+            self._note_try(score, set_score, cv)
+
         # Display
         if _done:
             self._quiz_done_stop(score, lang, next_btn=next_btn,
                                  prev_btn=prev_btn if show_prev_when_done else None,
-                                 retry_btn=retry_btn if _wrong else None)
+                                 retry_btn=_retry, title=title)
 
         _fb_ans = _ans if _ans is not None else (restore_entry["answer"] if restore_entry else None)
         if _fb_ans is not None:
@@ -6151,6 +6230,7 @@ class GreekUtils:
         lang: str = "ru",
         renew_btn: "Any | None" = None,
         valid_translators: "list[str] | set[str] | None" = None,
+        retry_btn: "Any | None" = None,
         translator_choice: bool = False,
     ) -> Any:
         """Standalone stanza↔translation matcher: initialization, navigation, display.
@@ -6170,6 +6250,8 @@ class GreekUtils:
         :meth:`word_quiz_form`). *valid_translators* must match whatever
         :meth:`stanza_match_widgets` was called with, so grading agrees with
         the options actually shown — see :meth:`_stanza_match_pick_translation`.
+        ``retry_btn``: see :meth:`word_retry_button`. With ``title=``, the done
+        screen, the empty list and the warning keep that heading.
 
         ``translator_choice=True``: *valid_translators* is what a learner chose
         (see :meth:`translator_multiselect`), and fewer than 2 translators give
@@ -6177,45 +6259,17 @@ class GreekUtils:
         """
         mo = self._mo
         if translator_choice and valid_translators is not None and len(valid_translators) < 2:
-            return mo.callout(mo.md(self.ui_label('stanza_match_min_translators', lang)), kind="warn")
-        cv = get_cv()
-        remaining = get_remaining()
-        score = get_score()
-        restore_entry = get_restore()
-        history = get_history()
-        future = get_future()
+            return self._under_title(title, mo.callout(mo.md(self.ui_label('stanza_match_min_translators', lang)), kind="warn"))
 
-        if remaining is None:
-            if stanzas:
-                self._shuffle_start(stanzas, set_cv, set_remaining)
-            self._clear_round_state(get_score, get_history, get_future, get_restore,
-                                    set_score, set_history, set_future, set_restore)
-            return mo.md("*...*" if stanzas else self.ui_label('list_empty_label', lang))
+        def _correct_of(item: dict) -> str:
+            return self._stanza_match_prompt_and_correct(item, direction, valid_translators=valid_translators)[1]
 
-        _done = cv is None and len(remaining) == 0
-        _ans = choice_radio.value
-        _correct = (self._stanza_match_prompt_and_correct(cv, direction, valid_translators=valid_translators)[1]
-                    if cv else None)
-
-        if next_btn.value:
-            return self._handle_quiz_next(
-                stanzas, cv, _ans, _correct, remaining, restore_entry, history, future, score,
-                set_cv, set_remaining, set_history, set_future, set_score, set_restore, mo,
-            )
-
-        if prev_btn.value:
-            return self._handle_prev(cv, restore_entry, history, future, score,
-                                     set_cv, set_history, set_future, set_score, set_restore, mo)
-
-        if _done:
-            self._quiz_done_stop(score, lang, next_btn=next_btn)
-
-        _fb_ans = _ans if _ans is not None else (restore_entry["answer"] if restore_entry else None)
-        fb = self._quiz_result_span(mo, _fb_ans, _correct, lang)
-        _pfx = f"{title}\n\n" if title else ""
-        _corr = self.ui_label('quiz_progress_correct', lang)
-        progress = mo.md(f"{_pfx}**{score['total'] + 1}** / {len(stanzas)} — {_corr}: {score['correct']}")
-        return mo.vstack([progress, choice_radio, fb, self._nav_row(prev_btn, next_btn, renew_btn)])
+        return self._text_quiz_form(
+            get_cv, set_cv, get_remaining, set_remaining, get_score, set_score, get_restore, set_restore,
+            get_history, set_history, get_future, set_future, choice_radio, next_btn, prev_btn,
+            items=stanzas, correct_of=_correct_of, empty_key="list_empty_label", title=title, lang=lang, retry_btn=retry_btn,
+            layout=lambda cv, progress, fb: mo.vstack([progress, choice_radio, fb, self._nav_row(prev_btn, next_btn, renew_btn)]),
+        )
 
     # ------------------------------------------------------- translation-presence quiz (5b)
 
@@ -6557,6 +6611,7 @@ class GreekUtils:
         lang: str = "ru",
         renew_btn: "Any | None" = None,
         valid_translators: "list[str] | set[str] | None" = None,
+        retry_btn: "Any | None" = None,
     ) -> Any:
         """Standalone yes/no translation-presence quiz: initialization, navigation, display.
 
@@ -6569,6 +6624,8 @@ class GreekUtils:
         the translation and the original Greek (see :meth:`_presence_passage_md`)
         without affecting grading or the yes/no selection. ``renew_btn``, if
         given, renders alongside prev/next (see :meth:`word_quiz_form`).
+        ``retry_btn``: see :meth:`word_retry_button`. With ``title=``, the done
+        screen, the empty list and the warning keep that heading.
 
         *valid_translators*, when given, is what a learner chose (see
         :meth:`translator_multiselect`) and *items* were built from; an empty
@@ -6577,54 +6634,28 @@ class GreekUtils:
         """
         mo = self._mo
         if valid_translators is not None and not valid_translators:
-            return mo.callout(mo.md(self.ui_label('presence_min_translators', lang)), kind="warn")
-        cv = get_cv()
-        remaining = get_remaining()
-        score = get_score()
-        restore_entry = get_restore()
-        history = get_history()
-        future = get_future()
+            return self._under_title(title, mo.callout(mo.md(self.ui_label('presence_min_translators', lang)), kind="warn"))
 
-        if remaining is None:
-            if not items:
-                return mo.md(self.ui_label('presence_empty_label', lang))
-            self._shuffle_start(items, set_cv, set_remaining)
-            self._clear_round_state(get_score, get_history, get_future, get_restore,
-                                    set_score, set_history, set_future, set_restore)
-            return mo.md("*...*")
+        def _correct_of(item: dict) -> str:
+            return self.ui_label("yes_label" if item["reflected"] == "yes" else "no_label", lang)
 
-        _done = cv is None and len(remaining) == 0
-        _ans = choice_radio.value
-        _yes, _no = self.ui_label('yes_label', lang), self.ui_label('no_label', lang)
-        _correct = (_yes if cv["reflected"] == "yes" else _no) if cv else None
-
-        if next_btn.value:
-            return self._handle_quiz_next(
-                items, cv, _ans, _correct, remaining, restore_entry, history, future, score,
-                set_cv, set_remaining, set_history, set_future, set_score, set_restore, mo,
+        def _layout(cv: dict, progress: Any, fb: Any) -> Any:
+            switch_row = mo.hstack(
+                [source_switch, mo.md(self.ui_label('presence_switch_label', lang))],
+                justify="start", align="center", gap=1.0,
             )
+            passage_md = mo.md(self._presence_passage_md(cv, source_switch.value, lang))
+            return mo.vstack([
+                progress, switch_row, passage_md, choice_radio, fb,
+                self._nav_row(prev_btn, next_btn, renew_btn),
+            ])
 
-        if prev_btn.value:
-            return self._handle_prev(cv, restore_entry, history, future, score,
-                                     set_cv, set_history, set_future, set_score, set_restore, mo)
-
-        if _done:
-            self._quiz_done_stop(score, lang, next_btn=next_btn)
-
-        _fb_ans = _ans if _ans is not None else (restore_entry["answer"] if restore_entry else None)
-        fb = self._quiz_result_span(mo, _fb_ans, _correct, lang)
-        _pfx = f"{title}\n\n" if title else ""
-        _corr = self.ui_label('quiz_progress_correct', lang)
-        progress = mo.md(f"{_pfx}**{score['total'] + 1}** / {len(items)} — {_corr}: {score['correct']}")
-        switch_row = mo.hstack(
-            [source_switch, mo.md(self.ui_label('presence_switch_label', lang))],
-            justify="start", align="center", gap=1.0,
+        return self._text_quiz_form(
+            get_cv, set_cv, get_remaining, set_remaining, get_score, set_score, get_restore, set_restore,
+            get_history, set_history, get_future, set_future, choice_radio, next_btn, prev_btn,
+            items=items, correct_of=_correct_of, empty_key="presence_empty_label", title=title, lang=lang,
+            retry_btn=retry_btn, layout=_layout,
         )
-        passage_md = mo.md(self._presence_passage_md(cv, source_switch.value, lang))
-        return mo.vstack([
-            progress, switch_row, passage_md, choice_radio, fb,
-            self._nav_row(prev_btn, next_btn, renew_btn),
-        ])
 
     # ------------------------------------------------------- write-word quiz
 
@@ -6638,13 +6669,12 @@ class GreekUtils:
         (see :func:`eee_project.content._not_fetched_by_page`).
         """
         from pathlib import Path
-        import urllib.parse
 
         local = Path(nb_dir) / filename
         if not local.exists():
             if _not_fetched_by_page(filename):
                 return None
-            url = _cors_safe_raw_url(f"{remote_base.rstrip('/')}/{urllib.parse.quote(filename)}")
+            url = _remote_file_url(remote_base, filename)
             try:
                 local.write_bytes(_fetch_url_bytes(url, timeout))
             except Exception as exc:
@@ -6669,7 +6699,6 @@ class GreekUtils:
         already printed for that file).
         """
         import asyncio
-        import urllib.parse
         from pathlib import Path
 
         async def _one(filename: str) -> Any:
@@ -6678,7 +6707,7 @@ class GreekUtils:
                 return local
             if _not_fetched_by_page(filename):
                 return None
-            url = _cors_safe_raw_url(f"{remote_base.rstrip('/')}/{urllib.parse.quote(filename)}")
+            url = _remote_file_url(remote_base, filename)
             try:
                 local.write_bytes(await _fetch_url_bytes_async(url, timeout))
             except Exception as exc:
@@ -6764,21 +6793,32 @@ class GreekUtils:
 
         ``ru_variant``: when ``True`` and ``language == 'ru'``, try
         ``"<stem>_ru.<ext>"`` first, falling back to *filename* if that
-        variant doesn't exist. The variant is requested over the network only
-        when *filename* itself is not local: a page or checkout that already
-        holds *filename* holds every file of the lesson, so a variant that is
-        not local does not exist and costs no request.
+        variant doesn't exist. When *filename* is not local, the page
+        downloads its lists, and the variant is downloaded too, in any
+        language. When *filename* is local, no request is made for the
+        variant: a page or checkout that holds *filename* holds every file
+        of the lesson.
         """
         if file_upload is not None and file_upload.value:
             return self.load_data(file_upload)
 
+        from pathlib import Path
+
         import pandas as _pd
 
         candidates = [filename]
-        if ru_variant and language == 'ru':
-            stem, _, ext = filename.rpartition('.')
-            if stem:
-                candidates.insert(0, f'{stem}_ru.{ext}')
+        stem, _, ext = filename.rpartition('.')
+        if ru_variant and stem:
+            variant = f'{stem}_ru.{ext}'
+            if language == 'ru':
+                candidates.insert(0, variant)
+            elif remote_base is not None and _find_local(nb_dir, filename) is None and _find_local(nb_dir, variant) is None:
+                # a page that downloads its lists gets both now: after a later switch to Russian the base file is local
+                try:
+                    url = _remote_file_url(remote_base, variant)
+                    (Path(nb_dir) / variant).write_bytes(_fetch_url_bytes(url, 30))
+                except Exception:
+                    pass  # a list without a Russian file is normal: no warning
 
         for candidate in candidates:
             remote = None if candidate != filename and _find_local(nb_dir, filename) is not None else remote_base

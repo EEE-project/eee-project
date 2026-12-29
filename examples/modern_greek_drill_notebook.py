@@ -251,23 +251,28 @@ def _(confirmed_tense, confirmed_vocab, gu):
      entered, set_entered, sub_cnt, set_sub_cnt, prev_cnt, set_prev_cnt,
      nxt_cnt, set_nxt_cnt, entercnt, set_entercnt, restart_cnt,
      set_restart_cnt) = gu.make_paradigm_drill_state(vocab)
+    (errors, set_errors, retry_cnt, set_retry_cnt) = gu.make_error_tracking_state()
     return (
         cap,
         entercnt,
         entered,
+        errors,
         hist,
         msg,
         nxt_cnt,
         prev_cnt,
         restart_cnt,
+        retry_cnt,
         set_cap,
         set_entercnt,
         set_entered,
+        set_errors,
         set_hist,
         set_msg,
         set_nxt_cnt,
         set_prev_cnt,
         set_restart_cnt,
+        set_retry_cnt,
         set_sub_cnt,
         set_w4t,
         sub_cnt,
@@ -381,6 +386,7 @@ def _(
     drill_form,
     entercnt,
     entered,
+    errors,
     gu,
     hist,
     indefinite_toggle,
@@ -395,14 +401,18 @@ def _(
     pron_meta,
     restart_btn,
     restart_cnt,
+    retry_btn,
+    retry_cnt,
     set_cap,
     set_entercnt,
     set_entered,
+    set_errors,
     set_hist,
     set_msg,
     set_nxt_cnt,
     set_prev_cnt,
     set_restart_cnt,
+    set_retry_cnt,
     set_sub_cnt,
     set_w4t,
     sub_cnt,
@@ -431,6 +441,9 @@ def _(
             lang=_lang,
             nav_icons=True,
             show_prev_when_done=True,
+            get_errors=errors, set_errors=set_errors,
+            get_retry_cnt=retry_cnt, set_retry_cnt=set_retry_cnt,
+            retry_btn=retry_btn,
         )
     elif pos_selector.value == "noun":
         out = gu.noun_paradigm_drill_form(
@@ -449,6 +462,9 @@ def _(
             lang=_lang,
             nav_icons=True,
             show_prev_when_done=True,
+            get_errors=errors, set_errors=set_errors,
+            get_retry_cnt=retry_cnt, set_retry_cnt=set_retry_cnt,
+            retry_btn=retry_btn,
         )
     elif pos_selector.value == "adjective":
         out = gu.adjective_paradigm_drill_form(
@@ -466,6 +482,9 @@ def _(
             lang=_lang,
             nav_icons=True,
             show_prev_when_done=True,
+            get_errors=errors, set_errors=set_errors,
+            get_retry_cnt=retry_cnt, set_retry_cnt=set_retry_cnt,
+            retry_btn=retry_btn,
         )
     elif pos_selector.value == "pronoun":
         out = gu.pronoun_paradigm_drill_form(
@@ -483,9 +502,18 @@ def _(
             lang=_lang,
             nav_icons=True,
             show_prev_when_done=True,
+            get_errors=errors, set_errors=set_errors,
+            get_retry_cnt=retry_cnt, set_retry_cnt=set_retry_cnt,
+            retry_btn=retry_btn,
         )
     out
     return
+
+
+@app.cell(hide_code=True)
+def _(errors, gu, language_selector):
+    retry_btn = gu.retry_mistakes_button(errors(), lang=language_selector.value)
+    return (retry_btn,)
 
 
 @app.cell(hide_code=True)

@@ -4,6 +4,7 @@ No other test starts an example, so a library change that breaks one shows only 
 page is rebuilt. A marimo notebook ends with `app.run()` and a plain script runs at once: running the file runs it
 all, and an error makes the process exit non-zero.
 """
+import ast
 import importlib.util
 import os
 import re
@@ -130,3 +131,14 @@ def test_no_example_passes_a_string_gap():
     """marimo adds the unit itself: gap="1rem" becomes the invalid CSS 1remrem, and nothing fails."""
     bad = [p.name for p in SCRIPTS if re.search(r"""gap\s*=\s*f?["']""", p.read_text(encoding="utf-8"))]
     assert not bad
+
+
+def _is_drill(name):  # every public exercise form; make_paradigm_form only builds a widget
+    return name == "word_drill_display" or (name.endswith("_form") and name != "make_paradigm_form")
+
+
+@pytest.mark.parametrize("script", SCRIPTS, ids=lambda s: s.stem)
+def test_every_drill_has_the_errors_button(script):
+    calls = [node for node in ast.walk(ast.parse(script.read_text(encoding="utf-8")))
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and _is_drill(node.func.attr)]
+    assert not [node.lineno for node in calls if not any(k.arg == "retry_btn" for k in node.keywords)]

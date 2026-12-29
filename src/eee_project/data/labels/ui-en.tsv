@@ -22,6 +22,8 @@ pron_empty	_Select pronouns from the table above to begin._
 tense_label	Select tense:
 mode_label	Test mode:
 indefinite_label	Also test indefinite article
+noun_mode_plain	no article
+noun_mode_article	with article
 check_label	Check
 next_label	Next
 prev_label	Prev

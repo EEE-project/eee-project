@@ -76,3 +76,18 @@ def browser():
         b = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         yield b
         b.close()
+
+
+@pytest.fixture(scope="module")
+def open_page(browser):
+    """``with open_page(url) as page:`` loads *url* in a context of its own, closed on exit."""
+    @contextlib.contextmanager
+    def opened(url):
+        ctx = browser.new_context(viewport={"width": 1100, "height": 900})
+        try:
+            page = ctx.new_page()
+            page.goto(url, wait_until="load")
+            yield page
+        finally:
+            ctx.close()
+    return opened

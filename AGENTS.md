@@ -79,6 +79,9 @@ introduced shortly after `30fa087`) is where per-version detail lives now —
   see its docstring). Run it after a change to `_ITEXT_ESM`, `_ITEXT_CSS`, `_ITEXT_CSS_TR` or the sheet.
   The other browser tests of that folder work the same way: run `test_paradigm_form_browser.py` after a change to
   `_PARA_ESM`, `test_drill_demo_browser.py` after a change to the cells of the drill demo,
+  `test_typed_quiz_browser.py` after a change to `word_drill_form`, `word_drill_display` or the Enter count of
+  `diacritics_text`, `test_errors_button_browser.py` after a change to `stanza_match_form`, `translation_presence_form`,
+  `_handle_quiz_next` or the done screen of the quizzes,
   `test_lexicon_tabs_demo_browser.py` after a change to `build_grc_lexicon_tabs`, the colours of the paradigm tables
   (`_GRC_*` in `content.py`) or the tabs section of the Ancient Greek demo (it checks both themes), and
   `test_deploy_shell_browser.py` after a change to `examples/deploy/shell_template.html`.
