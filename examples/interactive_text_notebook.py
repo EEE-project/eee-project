@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.1",
-#     "eee-project>=1.30.3",
+#     "eee-project>=1.33.0",
 # ]
 # ///
 """interactive_text and mixed_language_notes demo — a poem with clickable words and highlight sets,
