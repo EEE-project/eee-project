@@ -1142,8 +1142,10 @@ def build_modern_paradigm_table(el_backend: Any, *, lang: str = "ru") -> Any:
     (Nom/Gen/Acc/Voc — no dative) × sg/pl; verbs show present / imperfect / aorist /
     θα-future (simple + continuous) / να-subjunctive / imperative over 6 persons, in
     separate Active/Passive tables, with the θα/να particle shown **in the form
-    cell**. Returns ``None`` when the Modern backend yields no forms (a shifted/dead
-    lemma with no Modern reflex → no Modern rung). Shares the grc renderer's HTML
+    cell**. A cell without a form shows —, and a tense without any form gets no
+    column. Returns ``None`` when the Modern backend yields no forms (a shifted/dead
+    lemma with no Modern reflex → no Modern rung) and, with ``hide_if_absent=True``,
+    for a noun without its Nom, Gen or Acc singular. Shares the grc renderer's HTML
     styles.
     """
     import eee_project as _eee
@@ -1174,8 +1176,8 @@ def build_modern_paradigm_table(el_backend: Any, *, lang: str = "ru") -> Any:
             slot = _el_slots(pos_str).get(frozenset(feats.items()))
             if not slot:
                 return set()
-            fs = _eee.inflect_slot(lemma, slot, pos_str, language="el", backend=be)
-            return {f"{particle} {f}" for f in fs} if (particle and fs) else fs
+            fs = {f for f in _eee.inflect_slot(lemma, slot, pos_str, language="el", backend=be) if f}  # "" = the cell does not exist
+            return {f"{particle} {f}" for f in fs} if particle else fs
 
         def _td(forms):
             nonlocal any_forms
@@ -1200,6 +1202,8 @@ def build_modern_paradigm_table(el_backend: Any, *, lang: str = "ru") -> Any:
                     rows[(c, nl)] = fs
             if not any(rows.values()):
                 return None
+            if hide_if_absent and pos_str == "noun" and not all(rows[(c, "S")] for c in ("Nom", "Gen", "Acc")):
+                return None  # no full singular: the engine could not derive the noun
             tbl = (
                 f'<table style="border-collapse:collapse;font-size:.95em;margin-top:8px">'
                 f'<caption style="{_GRC_CAP}">{_html.escape(_cap or _ui_label("el_default_caption", _lang))}</caption>'

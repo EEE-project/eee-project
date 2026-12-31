@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.33.1 - 2026-12-31
+
+- Fixed: `build_modern_paradigm_table` raised `IndexError` on a cell that has no form (the engine gives `''`, for example for a plural that does not exist). The lessons caught the error and showed no Modern Greek table for the word; engine 2.2.3 would hit it for `Ζεύς`, `νοῦς` and `ἦτορ`. Such a cell now shows —, a tense with no form gets no column, and no `θα` or `να` stands alone.
+- Changed: with `hide_if_absent=True` (the lesson tables), a noun gets a Modern table only when it has its nominative, genitive and accusative singular. Without this rule the fix would show wrong guesses of the engine that the error hid (a plural-only `πείσμα`, for example).
+- Fixed: on a noun with a plural in only one of its genders (`ο πλούτος`, `τα πλούτη`) the drills got `''` beside the form and showed the right answer as ` / πλούτη`, and `load_slot_drill` took `''` instead of the form. A set that holds only `''` is unchanged.
+- Checked: 2066 tests pass, 12 of them new, 12 skipped, with engine 2.2.0 and with engine 2.2.3. `make check` passes. With engine 2.2.2 and with 2.2.3: of the 764 words of the Odyssey lessons the same 340 have a Modern table as before, and of the 18386 drill cells of the modern lessons only the 2 of `ο πλούτος` change.
+
 ## 1.33.0 - 2026-12-30
 
 - Added: `retry_btn` on `stanza_match_form` and `translation_presence_form`. «Errors» on the done screen starts a new round over the items not passed. With the button, a wrong pick fails the item, also when the right answer follows, as in the word quizzes. Without it, nothing changes.

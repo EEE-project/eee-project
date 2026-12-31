@@ -6579,6 +6579,14 @@ class TestAdverbVocab:
 # ──────────────────────────────── GreekUtils data I/O ──
 
 class TestGreekUtilsDataIO:
+    def test_load_slot_drill_takes_the_form_beside_an_empty_string(self, tmp_path):
+        tsv = tmp_path / "nouns.tsv"
+        tsv.write_text("Word\tTranslation\nπλούτος\twealth\n", encoding="utf-8")
+        gu = GreekUtils(_StubBackend(), _StubMo(), _pd, config=MODERN_GREEK, eee_module=_eee)
+        with patch.object(_eee, "inflect", return_value={"", "πλούτη"}):
+            rows = gu.load_slot_drill(tsv, {"word": None, "plural": {"Case": "Nom", "Number": "Plur"}}, pos="noun")
+        assert rows[0]["plural"] == "πλούτη"
+
     def test_load_slot_drill_basic(self, tmp_path):
         tsv = tmp_path / "verbs.tsv"
         tsv.write_text("Word\tTranslation\nλύω\tloosen\n", encoding="utf-8")
@@ -9924,3 +9932,27 @@ class TestTheTitleStaysWhenThereIsNoQuestion:
             _call_presence(gu_form, _form_state(), valid_translators=[], title="## T"),
         ]
         assert [screen[0] for screen in screens] == ["## T"] * 2
+
+
+class TestEeeForms:
+    """GreekUtils._eee_forms — the forms every drill gets from the backend."""
+
+    def _noun_forms(self, backend_forms):
+        gu = GreekUtils(_StubBackend(), _StubMo(), _pd, config=MODERN_GREEK, eee_module=_eee)
+        with patch.object(_eee, "inflect_slot", return_value=backend_forms):
+            return gu._noun_forms("πλούτος", "pl", "nom")
+
+    def test_an_empty_string_beside_a_form_is_dropped(self):
+        # A noun of two genders: the missing masculine plural is "" beside the neuter form (ο πλούτος, τα πλούτη).
+        assert self._noun_forms({"", "πλούτη"}) == {"πλούτη"}
+
+    def test_a_lone_empty_string_stays(self):
+        # _verb_forms falls back to another tense only on an empty set, so a lone "" keeps today's answer.
+        assert self._noun_forms({""}) == {""}
+
+
+class TestNounForms:
+    def test_the_genders_of_the_paradigm_join_without_the_empty_string(self):
+        paradigm = {"masc": {"pl": {"nom": {""}}}, "neut": {"pl": {"nom": {"πλούτη"}}}}
+        gu = GreekUtils(_StubBackend(lambda word, pos: paradigm), _StubMo(), _pd, config=MODERN_GREEK)
+        assert gu._noun_forms("πλούτος", "pl", "nom") == {"πλούτη"}

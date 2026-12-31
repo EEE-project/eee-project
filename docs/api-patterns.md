@@ -1606,9 +1606,12 @@ polytonic Ancient `lemma` to monotonic Modern (`poly_to_mono`) before
 inflecting. Nouns and adjectives show Nom/Gen/Acc/Voc (no dative) × sg/pl.
 Verbs show present, imperfect, aorist, θα-future (simple and continuous),
 να-subjunctive and imperative over 6 persons, in separate Active and Passive
-tables, with the θα/να particle inside the form cell. It returns `None` when
+tables, with the θα/να particle inside the form cell. A cell that has no form
+shows —, and a tense with no form at all gets no column. It returns `None` when
 the Modern backend yields no forms (a lemma with no Modern reflex gets no
-Modern rung). It shares the Ancient Greek renderer's HTML styles.
+Modern rung). With `hide_if_absent=True`, as the lessons call it, a noun also
+needs its nominative, genitive and accusative singular, or it returns `None`
+(1.33.1+). It shares the Ancient Greek renderer's HTML styles.
 
 #### Which lexicon confirms a form (`grc_lexicon_sources`)
 

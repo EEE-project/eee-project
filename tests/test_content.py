@@ -153,6 +153,43 @@ class TestModernParadigmTable:
         bt = build_modern_paradigm_table(_Empty())
         assert bt({"lemma": "x", "form": "x", "pos": "noun"}, hide_if_absent=True) is None
 
+    def test_a_cell_without_a_form_is_a_dash(self):
+        # The engine gives "" for a cell that does not exist: the renderer raised IndexError and the lesson dropped the table.
+        html = self._bt()({"lemma": "μέθυ", "form": "μέθυ", "pos": "noun"})
+        assert html and "μέθυ" in html and chr(8212) in html
+
+    def test_a_tense_without_a_form_has_no_column_and_no_particle(self):
+        class _EmptyFuture:
+            def get_slot_templates(self, lang, pos, terms):
+                return [SlotTemplate(label="", tag_type="ud",
+                                     features={"Tense": t, "Aspect": "Perf", "Mood": "Ind", "Voice": "Act", "Person": "1", "Number": "Sing"})
+                        for t in ("Past", "Fut")]
+
+            def inflect(self, lemma, feats, pos, language=None, **k):
+                return {"έγραψα"} if feats["Tense"] == "Past" else {""}
+
+        html = build_modern_paradigm_table(_EmptyFuture(), lang="en")({"lemma": "γράφω", "form": "γράφω", "pos": "verb"})
+        assert html and "έγραψα" in html and "θα" not in html
+        assert "Aor." in html and "Fut." not in html
+
+    @pytest.mark.parametrize("missing, shown", [("Nom", False), ("Gen", False), ("Acc", False), ("Voc", True), (None, True)])
+    def test_hide_if_absent_needs_the_singular_nom_gen_and_acc_of_a_noun(self, missing, shown):
+        # No plural anywhere: a real noun may lack its plural, a wrong guess of the engine lacks a singular case.
+        class _SingularOnly:
+            def get_slot_templates(self, lang, pos, terms):
+                return [SlotTemplate(label="", tag_type="ud", features={"Case": c, "Number": n, "Gender": "Masc"})
+                        for c in ("Nom", "Gen", "Acc", "Voc") for n in ("Sing", "Plur")]
+
+            def inflect(self, lemma, feats, pos, language=None, **k):
+                return {"νου"} if feats["Number"] == "Sing" and feats["Case"] != missing else {""}
+
+        html = build_modern_paradigm_table(_SingularOnly())({"lemma": "νοῦς", "form": "νοῦς", "pos": "noun"}, hide_if_absent=True)
+        assert bool(html) is shown
+
+    def test_hide_if_absent_keeps_a_plural_only_pronoun(self):
+        html = self._bt()({"lemma": "ἀλλήλων", "form": "ἀλλήλων", "pos": "pronoun"}, hide_if_absent=True)
+        assert html and "αλλήλων" in html
+
     def test_forms_are_html_escaped(self):
         class _Slot:
             tag, tag_type = "Nom|Sing|Masc", "ud"
@@ -2334,10 +2371,9 @@ class TestBuildGrcLexiconTabsWithData:
         # confirmation (neither curated lexicon nor unimorph) hides Modern too.
         class _StubModernBackend:
             def get_slot_templates(self, lang, pos, terms):
-                class _Slot:
-                    tag, tag_type = "Nom|Sing|Masc", "ud"
-                    features = {"Case": "Nom", "Number": "Sing", "Gender": "Masc"}
-                return [_Slot()] if pos == "noun" else []
+                slots = [SlotTemplate(label="", tag_type="ud", tag=f"{c}|Sing|Masc", features={"Case": c, "Number": "Sing", "Gender": "Masc"})
+                         for c in ("Nom", "Gen", "Acc")]  # a noun table needs the three singular cases
+                return slots if pos == "noun" else []
 
         fn = build_grc_lexicon_tabs(_EmptyGrcBackend(), _GrcUmNounBackend(),
                                      lexicons={"homer": _EmptyGrcBackend()},
@@ -2352,7 +2388,7 @@ class TestBuildGrcLexiconTabsWithData:
         def fake_inflect(word, slot, pos, *, language, backend):
             if slot.tag == "N;NOM;SG":
                 return {"θεος"}
-            if slot.tag == "Nom|Sing|Masc":
+            if slot.tag.endswith("|Sing|Masc"):
                 return {"θεος"}
             return set()
         with patch("eee_project.inflect_slot", side_effect=fake_inflect):

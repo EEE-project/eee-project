@@ -2223,6 +2223,11 @@ def _retry_without_hyphen(call, word: str, *args, **kwargs):
         result = None
     return result or call(plain, *args, **kwargs)
 
+
+def _prefer_real_forms(forms: set) -> set:
+    """Drop ``""`` ("no data") beside a real form; a lone ``{""}`` stays, as ``_gendered_slot_ok`` expects."""
+    return {f for f in forms if f} or forms
+
 # ──────────────────────────── quiz display labels (noun/adjective UI) ──
 # All four are DERIVED from _grammar_fmt.py's _FMT_CASE/_FMT_NUM/_FMT_GENDER
 # (re-keyed/re-cased to match this dict's own key format) rather than
@@ -2467,7 +2472,8 @@ class GreekUtils:
         if key not in self._eee_forms_cache:
             slot = SlotTemplate(tag_type="ud", label="", features=features)
             try:
-                self._eee_forms_cache[key] = _retry_without_hyphen(self._eee.inflect_slot, word, slot, pos, language=self._cfg.language)
+                forms = _retry_without_hyphen(self._eee.inflect_slot, word, slot, pos, language=self._cfg.language)
+                self._eee_forms_cache[key] = _prefer_real_forms(forms)
             except Exception:
                 self._eee_forms_cache[key] = set()
         return self._eee_forms_cache[key]
@@ -2480,7 +2486,7 @@ class GreekUtils:
         result: set = set()
         for g in ('masc', 'fem', 'neut'):
             result |= p.get(g, {}).get(num, {}).get(case, set())
-        return result
+        return _prefer_real_forms(result)
 
     def _noun_pt_gender(self, na: "str | None") -> "str | None":
         """Gender of a pluralia-tantum noun's own plural article *na*
@@ -2756,7 +2762,7 @@ class GreekUtils:
                         item[field] = word
                     else:
                         forms = _retry_without_hyphen(self._eee.inflect, word, feats, pos, language=lang, backend=backend)
-                        item[field] = min(forms, default="")
+                        item[field] = min((f for f in forms if f), default="")
                 result.append(item)
         return result
 
